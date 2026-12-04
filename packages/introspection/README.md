@@ -264,3 +264,33 @@ DEBUG=odoo-introspection:introspection,odoo-introspection:codegen pnpm test
 ## License
 
 LGPL-3.0 — see [LICENSE](./LICENSE)
+
+## Field audience
+
+Run `odoo-introspect audience-manifest > audience.json` with `ODOO_URL`,
+`ODOO_DB`, `ODOO_USER` and `ODOO_PASSWORD`. The direct API is
+`scanFieldAudience(client, { url, database })`. Use a dedicated identity that
+can read the database UUID through `ir.config_parameter.get_param`, installed
+modules, task field definitions and combined `ir.ui.view` QWeb architecture.
+Stock Odoo grants these technical reads through Settings alongside broader
+access. The scanner issues those metadata calls and normal Odoo authentication.
+
+```ts
+import { readFile } from 'node:fs/promises';
+import { getFieldAudience, parseAudienceManifest } from '@godoo-dev/introspection';
+
+const manifest = parseAudienceManifest(JSON.parse(await readFile('audience.json', 'utf8')));
+const description = getFieldAudience(manifest, 'project.task', 'description');
+```
+
+Keep the version 1 JSON private. It records the Odoo target, scan fingerprint,
+and model coverage and field evidence. Evidence names the QWeb view and marks
+template and ORM group conditions separately. A valid task token can expose
+fields from the body and link preview, including in employee-only projects.
+
+The scan covers curated expressions and static calls in Odoo 18 task token
+pages. `no-known-exposure` is bounded by that coverage. Compare two scans
+with `isAudienceManifestStale(saved, current)`. The artifact is separate
+from native `fields_get` and the effects contract.
+
+<!-- atlas: project/task-token-page-description -->

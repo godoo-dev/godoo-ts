@@ -24,5 +24,7 @@
  * @packageDocumentation
  */
 
+export * from './audience/manifest.js';
+export { scanFieldAudience } from './audience/scan.js';
 export * from './codegen/index.js';
 export * from './introspection/index.js';

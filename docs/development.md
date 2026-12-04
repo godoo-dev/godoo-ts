@@ -145,6 +145,8 @@ removing existing test setup capabilities.
 
 ## Integration and release controls
 
+`release.yml` accepts an optional full `candidate_sha` on manual dispatch. When supplied, eligibility requires that the dispatched main commit matches it before qualification and publication.
+
 Main is the sole long-lived integration and release branch. Use temporary feature
 branches and target pull requests at `main`.
 

@@ -27,6 +27,7 @@
 import { OdooClient } from '@godoo-dev/client';
 import * as path from 'path';
 import { CodeGenerator } from '../codegen/generator.js';
+import { audienceManifest } from './audience.js';
 
 /**
  * Parsed command line arguments.
@@ -131,6 +132,7 @@ odoo-introspect generate - Generate TypeScript interfaces from Odoo models
 
 Usage:
   odoo-introspect generate [options]
+  odoo-introspect audience-manifest
 
 Options:
   --url <url>              Odoo instance URL (env: ODOO_URL)
@@ -185,6 +187,11 @@ function validateArgs(args: CliArgs): void {
  * @param args - Process argv slice
  */
 export async function runCli(args: string[]): Promise<void> {
+  if (args[0] === 'audience-manifest') {
+    if (args.length !== 1) throw new Error('audience-manifest does not accept arguments');
+    await audienceManifest();
+    return;
+  }
   const parsed = parseArgs(args);
 
   if (parsed.help) {

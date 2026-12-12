@@ -150,6 +150,26 @@ await client.mail.postOpenMessage('res.partner', partnerId, {
 });
 ```
 
+### Record URLs
+
+`formatRecordUrl(baseUrl, model, resId)` builds a `/mail/view?model=...&res_id=...`
+link offline: it is pure, makes no RPC and is exported from the package root and
+`@godoo-dev/client/portable`. The base URL must be `http:` or `https:`; credentials,
+query, fragment and trailing slashes are dropped and a path prefix is kept. It throws
+`TypeError` for an invalid base URL or model name and `RangeError` for a `resId` that
+is not a positive safe integer. Whether the link resolves depends on the deployment's
+controllers, model routes and access rights.
+
+```typescript
+import { formatRecordUrl } from '@godoo-dev/client';
+
+formatRecordUrl('https://mycompany.odoo.com/', 'crm.lead', 42);
+// → 'https://mycompany.odoo.com/mail/view?model=crm.lead&res_id=42'
+
+// Reads web.base.url from Odoo, then formats the same link
+await client.urls.getRecordUrl('crm.lead', 42);
+```
+
 ### Module Management
 
 Read-only prerequisite inspection:

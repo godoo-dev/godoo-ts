@@ -4,7 +4,78 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import type { OdooClient } from '../src/client/odoo-client.js';
-import { getBaseUrl, getPortalUrl, getRecordUrl } from '../src/services/urls/functions.js';
+import { getHelperEffects, HELPER_EFFECTS } from '../src/effects.js';
+import { formatRecordUrl as rootFormatRecordUrl } from '../src/index.js';
+import { formatRecordUrl as portableFormatRecordUrl } from '../src/portable.js';
+import { getSdkReference } from '../src/reference.js';
+import {
+  formatRecordUrl,
+  getBaseUrl,
+  getPortalUrl,
+  getRecordUrl,
+} from '../src/services/urls/functions.js';
+
+describe('formatRecordUrl', () => {
+  const expected = 'https://odoo.example.com/mail/view?model=crm.lead&res_id=42';
+
+  it('formats plain, trailing-slash and URL-object bases', () => {
+    expect(formatRecordUrl('https://odoo.example.com', 'crm.lead', 42)).toBe(expected);
+    expect(formatRecordUrl('https://odoo.example.com///', 'crm.lead', 42)).toBe(expected);
+    expect(formatRecordUrl(new URL('https://odoo.example.com'), 'crm.lead', 42)).toBe(expected);
+    expect(formatRecordUrl('http://localhost:8069', 'res.partner', 1)).toBe(
+      'http://localhost:8069/mail/view?model=res.partner&res_id=1',
+    );
+  });
+
+  it('preserves path prefixes', () => {
+    expect(formatRecordUrl('https://example.com/odoo', 'crm.lead', 42)).toBe(
+      'https://example.com/odoo/mail/view?model=crm.lead&res_id=42',
+    );
+    expect(formatRecordUrl('https://example.com/odoo/', 'crm.lead', 42)).toBe(
+      'https://example.com/odoo/mail/view?model=crm.lead&res_id=42',
+    );
+  });
+
+  it('strips credentials, query and hash', () => {
+    expect(formatRecordUrl('https://user:secret@odoo.example.com/?a=1#frag', 'crm.lead', 42)).toBe(
+      expected,
+    );
+    expect(formatRecordUrl('https://odoo.example.com/p?x=1#h', 'crm.lead', 42)).toBe(
+      'https://odoo.example.com/p/mail/view?model=crm.lead&res_id=42',
+    );
+  });
+
+  it('rejects invalid or non-http(s) base URLs with TypeError', () => {
+    expect(() => formatRecordUrl('not a url', 'crm.lead', 42)).toThrow(TypeError);
+    expect(() => formatRecordUrl('', 'crm.lead', 42)).toThrow(TypeError);
+    expect(() => formatRecordUrl('ftp://odoo.example.com', 'crm.lead', 42)).toThrow(TypeError);
+    expect(() => formatRecordUrl('javascript:alert(1)', 'crm.lead', 42)).toThrow(TypeError);
+  });
+
+  it('rejects invalid model names with TypeError', () => {
+    for (const model of ['', 'crm..lead', '.crm', 'crm.', '1crm', 'crm lead', 'crm&x=1', 'a/b']) {
+      expect(() => formatRecordUrl('https://odoo.example.com', model, 1)).toThrow(TypeError);
+    }
+  });
+
+  it('rejects non-positive, non-integer or unsafe record IDs with RangeError', () => {
+    for (const resId of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53]) {
+      expect(() => formatRecordUrl('https://odoo.example.com', 'crm.lead', resId)).toThrow(
+        RangeError,
+      );
+    }
+  });
+
+  it('is registered as a pure helper and exported from root and portable', () => {
+    expect(rootFormatRecordUrl).toBe(formatRecordUrl);
+    expect(portableFormatRecordUrl).toBe(formatRecordUrl);
+    expect(HELPER_EFFECTS['urls.formatRecordUrl']).toEqual({ effects: [], rpc: 'none' });
+    expect(getHelperEffects('formatRecordUrl')).toEqual({ effects: [], rpc: 'none' });
+    expect(getSdkReference('urls')?.helpers.map((entry) => entry.path)).toContain(
+      'urls.formatRecordUrl',
+    );
+  });
+});
 
 /**
  * Create a mock OdooClient with configurable call/read responses.
@@ -119,6 +190,18 @@ describe('getRecordUrl', () => {
     const url = await getRecordUrl(client, 'account.move.line', 100);
 
     expect(url).toBe('https://test.odoo.com/mail/view?model=account.move.line&res_id=100');
+  });
+
+  it('should delegate to formatRecordUrl with the cached base URL', async () => {
+    const client = mockClient({
+      callFn: vi.fn().mockResolvedValue('https://test.odoo.com/prefix/'),
+    });
+
+    expect(await getRecordUrl(client, 'crm.lead', 5)).toBe(
+      formatRecordUrl('https://test.odoo.com/prefix', 'crm.lead', 5),
+    );
+    await expect(getRecordUrl(client, 'crm.lead', 0)).rejects.toThrow(RangeError);
+    await expect(getRecordUrl(client, 'bad model', 1)).rejects.toThrow(TypeError);
   });
 
   it('should encode model and res_id as query params', async () => {

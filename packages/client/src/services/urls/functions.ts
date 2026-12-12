@@ -69,14 +69,63 @@ export async function getBaseUrl(client: ServiceClient, forceRefresh = false): P
   return normalized;
 }
 
+const MODEL_NAME = /^[a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)*$/;
+
+/**
+ * Format a mail redirect URL for a record without contacting Odoo.
+ *
+ * Pure and synchronous. The base URL must be an `http:` or `https:` URL;
+ * credentials, query string, fragment and trailing slashes are removed and
+ * any path prefix is preserved. Resolution of the resulting link depends on
+ * controller availability, model routes and access rights.
+ *
+ * @param baseUrl - Odoo base URL (string or URL)
+ * @param model   - Odoo model name (e.g., 'crm.lead')
+ * @param resId   - Positive integer record ID
+ * @returns Full URL (e.g., 'https://mycompany.odoo.com/mail/view?model=crm.lead&res_id=42')
+ * @throws TypeError if `baseUrl` is not a valid http(s) URL or `model` is not a valid model name
+ * @throws RangeError if `resId` is not a positive safe integer
+ *
+ * @example
+ * ```typescript
+ * formatRecordUrl('https://mycompany.odoo.com/', 'crm.lead', 42);
+ * // → 'https://mycompany.odoo.com/mail/view?model=crm.lead&res_id=42'
+ * ```
+ *
+ * @see atlas:base/url-record-basic
+ */
+export function formatRecordUrl(baseUrl: string | URL, model: string, resId: number): string {
+  const base = new URL(baseUrl);
+  if (base.protocol !== 'http:' && base.protocol !== 'https:') {
+    throw new TypeError(`Base URL must use http: or https: (got '${base.protocol}').`);
+  }
+  if (typeof model !== 'string' || !MODEL_NAME.test(model)) {
+    throw new TypeError(`Invalid Odoo model name: ${JSON.stringify(model)}.`);
+  }
+  if (!Number.isSafeInteger(resId) || resId <= 0) {
+    throw new RangeError(`Record ID must be a positive safe integer (got ${String(resId)}).`);
+  }
+  base.username = '';
+  base.password = '';
+  base.search = '';
+  base.hash = '';
+  const normalizedBase = base.toString().replace(/\/+$/, '');
+  const params = new URLSearchParams({ model, res_id: String(resId) });
+  return `${normalizedBase}/mail/view?${params.toString()}`;
+}
+
 /**
  * Build a mail redirect URL using encoded model and record-ID query parameters.
  * Resolution depends on controller availability, model routes and access rights.
  *
+ * Reads the base URL via {@link getBaseUrl}, then delegates to {@link formatRecordUrl}.
+ *
  * @param client - Authenticated ServiceClient instance
  * @param model  - Odoo model name (e.g., 'crm.lead', 'sale.order')
- * @param resId  - Record ID
+ * @param resId  - Positive integer record ID
  * @returns Full URL string (e.g., 'https://mycompany.odoo.com/mail/view?model=crm.lead&res_id=42')
+ * @throws TypeError if the fetched `web.base.url` is not a valid http(s) URL or `model` is invalid
+ * @throws RangeError if `resId` is not a positive safe integer
  *
  * @example
  * ```typescript
@@ -92,9 +141,7 @@ export async function getRecordUrl(
   model: string,
   resId: number,
 ): Promise<string> {
-  const baseUrl = await getBaseUrl(client);
-  const params = new URLSearchParams({ model, res_id: String(resId) });
-  const url = `${baseUrl}/mail/view?${params.toString()}`;
+  const url = formatRecordUrl(await getBaseUrl(client), model, resId);
   log('record URL: %s', url);
   return url;
 }

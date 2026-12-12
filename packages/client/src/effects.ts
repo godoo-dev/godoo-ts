@@ -212,6 +212,7 @@ declare(
 );
 declare(['client.unlink'], ['mutate', 'destructive'], 'dynamic');
 declare(['mail.postInternalNote', 'mail.postOpenMessage'], ['mutate', 'external'], 'dynamic');
+declare(['urls.formatRecordUrl'], [], 'none');
 declare(['urls.getPortalUrl'], ['read', 'mutate', 'disclose'], 'dynamic');
 declare(
   ['modules.installModule', 'modules.upgradeModule', 'modules.uninstallModule'],
@@ -302,6 +303,7 @@ const standaloneAliases: Record<string, string> = {
   listTimesheets: 'timesheets.list',
   postInternalNote: 'mail.postInternalNote',
   postOpenMessage: 'mail.postOpenMessage',
+  formatRecordUrl: 'urls.formatRecordUrl',
   getBaseUrl: 'urls.getBaseUrl',
   getRecordUrl: 'urls.getRecordUrl',
   getPortalUrl: 'urls.getPortalUrl',

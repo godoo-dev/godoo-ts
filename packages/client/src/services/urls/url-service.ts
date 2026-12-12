@@ -46,8 +46,10 @@ export class UrlService {
    * the destination depends on the deployed version and model's routes.
    *
    * @param model - Odoo model name (e.g., 'crm.lead', 'sale.order')
-   * @param resId - Record ID
+   * @param resId - Positive integer record ID
    * @returns Full URL string
+   * @throws TypeError if the fetched `web.base.url` is not a valid http(s) URL or `model` is invalid
+   * @throws RangeError if `resId` is not a positive safe integer
    *
    * @example
    * ```typescript

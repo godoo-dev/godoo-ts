@@ -1,5 +1,11 @@
 # @godoo-dev/client
 
+## 0.10.0
+
+### Minor Changes
+
+- [#52](https://github.com/godoo-dev/godoo-ts/pull/52) [`989a6b5`](https://github.com/godoo-dev/godoo-ts/commit/989a6b593b1210297f73269ae431993d50be42b3) Thanks [@godoo-hq-export](https://github.com/apps/godoo-hq-export)! - Add pure offline `formatRecordUrl(baseUrl, model, resId)` helper exported from root and `@godoo-dev/client/portable`, registered in `HELPER_EFFECTS` (`effects: [], rpc: 'none'`), and delegate `getRecordUrl` to it.
+
 ## 0.9.0
 
 ### Minor Changes

@@ -1,5 +1,16 @@
 # @godoo-dev/testcontainers
 
+## 1.1.0
+
+### Minor Changes
+
+- [#51](https://github.com/godoo-dev/godoo-ts/pull/51) [`cd87e90`](https://github.com/godoo-dev/godoo-ts/commit/cd87e903901deac12a7dd96088c153b7f59b694a) Thanks [@godoo-hq-export](https://github.com/apps/godoo-hq-export)! - Add verified database and filestore checkpoints: `captureCheckpoint`, `restoreCheckpoint` and `startOdoo({ fromCheckpoint })`.
+
+### Patch Changes
+
+- Updated dependencies [[`989a6b5`](https://github.com/godoo-dev/godoo-ts/commit/989a6b593b1210297f73269ae431993d50be42b3)]:
+  - @godoo-dev/client@0.10.0
+
 ## 1.0.1
 
 ### Patch Changes

@@ -6,6 +6,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import { createReadStream } from 'node:fs';
 import { ModuleManager, OdooClient } from '@godoo-dev/client';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import Dockerode, { type HostConfig } from 'dockerode';
@@ -16,6 +17,21 @@ import {
   type StartedTestContainer,
   Wait,
 } from 'testcontainers';
+import {
+  type CaptureCheckpointOptions,
+  type CheckpointArtifact,
+  FILESTORE_TAR_ROOT,
+  type StagedCheckpoint,
+  stageVerifiedCheckpoint,
+  writeCheckpoint,
+} from './checkpoint.js';
+import {
+  archiveFilestore,
+  dumpDatabase,
+  reloadOdoo,
+  replaceFilestore,
+  restoreDatabase,
+} from './checkpoint-docker.js';
 import { postgresImage } from './postgres-image.js';
 import {
   createSnapshotCache,
@@ -114,6 +130,13 @@ export interface OdooTestContainerOptions {
    * Enabled by default. Set false to force a cold Odoo init every time.
    */
   snapshot?: boolean | SnapshotCacheOptions;
+  /**
+   * Start from a checkpoint (directory, `checkpoint.json` path or loaded artifact).
+   * The manifest, digests and Odoo version are verified first; the database and
+   * filestore are restored before Odoo starts, and snapshot caching is skipped.
+   * `database` defaults to the checkpoint's database and must match it if given.
+   */
+  fromCheckpoint?: CheckpointArtifact | string;
 }
 
 export interface StartedOdooContainer {
@@ -123,6 +146,22 @@ export interface StartedOdooContainer {
   moduleManager: ModuleManager;
   url: string;
   database: string;
+  /** Normalised Odoo version of the running container (e.g. '18.0'). */
+  odooVersion: string;
+  /**
+   * Write a checkpoint of the database (`pg_dump -Fc`) and, unless
+   * `includeFilestore` is false, its filestore into `dir`, atomically.
+   */
+  captureCheckpoint: (
+    dir: string,
+    options?: CaptureCheckpointOptions,
+  ) => Promise<CheckpointArtifact>;
+  /**
+   * Verify and restore a checkpoint into this container's database and filestore,
+   * restart the Odoo server process for a fresh Registry, and re-authenticate
+   * `client` in place. `url`, mapped ports and `client` stay valid.
+   */
+  restoreCheckpoint: (checkpoint: CheckpointArtifact | string) => Promise<void>;
   cleanup: () => Promise<void>;
 }
 
@@ -155,14 +194,83 @@ function odooStartCommand(database: string, snapshotHit: boolean): string[] {
       ];
 }
 
+/**
+ * Wait for Odoo's ORM/session layer to be ready.
+ *
+ * /web/health returns 200 as soon as the HTTP listener binds, but the
+ * ORM and session handler (/web/session/authenticate) may not be ready
+ * for several more seconds. Polling authenticate — the same endpoint
+ * that clients will use immediately after startup — ensures the server
+ * is truly ready before we hand it to the test.
+ */
+async function waitForOdooReady(
+  url: string,
+  database: string,
+  adminPassword: string,
+  maxAttempts = 30,
+): Promise<void> {
+  const authPayload = JSON.stringify({
+    jsonrpc: '2.0',
+    method: 'call',
+    params: { db: database, login: 'admin', password: adminPassword },
+  });
+
+  for (let i = 0; i < maxAttempts; i++) {
+    try {
+      const response = await fetch(`${url}/web/session/authenticate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: authPayload,
+      });
+
+      if (response.ok) {
+        // Odoo returns HTTP 200 even before the DB exists, with uid=false.
+        // Only proceed when uid is a positive integer (auth succeeded).
+        const data = (await response.json()) as { result?: { uid?: number | false } };
+        if (data.result?.uid) {
+          console.log(`✅ Odoo session handler ready (attempt ${i + 1})`);
+          return;
+        }
+      }
+    } catch {
+      // not ready yet — swallow and retry
+    }
+
+    console.log(`⏳ Waiting for Odoo session handler... (attempt ${i + 1}/${maxAttempts})`);
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+
+  throw new Error('Odoo session handler did not become ready within timeout');
+}
+
+function checkpointFilestoreArchives(
+  checkpoint: StagedCheckpoint | undefined,
+): { tar: ReturnType<typeof createReadStream>; target: string }[] {
+  const tarPath = checkpoint?.filestoreTarPath;
+  return tarPath ? [{ tar: createReadStream(tarPath), target: FILESTORE_TAR_ROOT }] : [];
+}
+
+function assertCheckpointDatabase(artifact: CheckpointArtifact, database: string): void {
+  if (artifact.database !== database) {
+    throw new Error(
+      `Checkpoint database ${artifact.database} does not match target database ${database}`,
+    );
+  }
+}
+
 export class OdooTestContainer {
-  private options: Required<Omit<OdooTestContainerOptions, 'addonsPath' | 'env' | 'snapshot'>> & {
+  private options: Required<
+    Omit<OdooTestContainerOptions, 'addonsPath' | 'env' | 'snapshot' | 'fromCheckpoint'>
+  > & {
     addonsPath?: string | AddonsMount[];
     env: Record<string, string>;
     snapshot?: boolean | SnapshotCacheOptions;
+    fromCheckpoint?: CheckpointArtifact | string;
   };
+  private explicitDatabase: string | undefined;
 
   constructor(options: OdooTestContainerOptions = {}) {
+    this.explicitDatabase = options.database;
     this.options = {
       modules: [],
       database: 'test_odoo',
@@ -183,18 +291,21 @@ export class OdooTestContainer {
   async start(): Promise<StartedOdooContainer> {
     const odooVer = normaliseOdooVersion(process.env.ODOO_VERSION);
     const pgImage = postgresImage();
-    const snapshot = createSnapshotCache(this.options.snapshot, {
-      odooVersion: odooVer,
-      postgresImage: pgImage,
-      modules: this.options.modules,
-      addonsPath: this.options.addonsPath,
-      database: this.options.database,
-      adminPassword: this.options.adminPassword,
-      env: this.options.env,
-    });
-    const snapshotHit = hasSnapshot(snapshot);
+    const baseline = await this.prepareBaseline(odooVer, pgImage);
+    try {
+      return await this.startContainers(odooVer, pgImage, baseline);
+    } finally {
+      // The staged checkpoint copy is private to this start; drop it once used.
+      await baseline.checkpoint?.cleanup();
+    }
+  }
 
-    announceStart(snapshot, snapshotHit, this.options.modules);
+  private async startContainers(
+    odooVer: string,
+    pgImage: string,
+    baseline: { checkpoint?: StagedCheckpoint; snapshot: SnapshotCache; snapshotHit: boolean },
+  ): Promise<StartedOdooContainer> {
+    const { checkpoint, snapshot, snapshotHit } = baseline;
 
     // Create a network for container communication
     const runId = randomUUID();
@@ -217,6 +328,12 @@ export class OdooTestContainer {
           .withPassword(pgPassword)
           .withNetwork(network)
           .withNetworkAliases('db')
+          .withHealthCheck({
+            test: ['CMD', 'pg_isready', '-U', pgUser, '-d', this.options.database],
+            interval: 1000,
+            timeout: 3000,
+            retries: 30,
+          })
           .withBindMounts(snapshotBindMount(snapshot))
           .start();
 
@@ -226,7 +343,15 @@ export class OdooTestContainer {
           `${postgresContainer.getHost()}:${postgresContainer.getMappedPort(5432)}`,
       );
 
-      if (snapshotHit) {
+      if (checkpoint) {
+        await restoreDatabase(
+          postgresContainer,
+          this.options.database,
+          pgUser,
+          checkpoint.pgDumpPath,
+        );
+        console.log('✅ Restored checkpoint database');
+      } else if (snapshotHit) {
         await restoreSnapshot(postgresContainer, snapshot, this.options.database, pgUser);
         console.log(`✅ Restored Odoo database snapshot ${snapshot.key}`);
       }
@@ -240,7 +365,10 @@ export class OdooTestContainer {
       //
       // Snapshot hit: no --init (database already exists + modules installed).
       // Snapshot miss: --init base creates the database structure.
-      const odooCommand = odooStartCommand(this.options.database, snapshotHit);
+      const odooCommand = odooStartCommand(
+        this.options.database,
+        snapshotHit || checkpoint !== undefined,
+      );
 
       let odooContainer = new LoopbackOdooContainer(`odoo:${odooVer}`)
         .withLabels(labels)
@@ -262,7 +390,9 @@ export class OdooTestContainer {
           Wait.forHttp('/web/health', 8069)
             .forStatusCode(200)
             .withStartupTimeout(this.options.startupTimeout),
-        );
+        )
+        // The checkpoint filestore lands before the Odoo process first starts.
+        .withCopyArchivesToContainer(checkpointFilestoreArchives(checkpoint));
 
       // Mount custom addons if specified
       if (this.options.addonsPath) {
@@ -290,7 +420,7 @@ export class OdooTestContainer {
       console.log(`✅ Odoo ready at ${url}`);
 
       // Wait for ORM/session to be ready (not just HTTP listener)
-      await this.waitForOdooReady(url, this.options.database);
+      await waitForOdooReady(url, this.options.database, this.options.adminPassword);
 
       // Create authenticated client
       const client = new OdooClient({
@@ -344,13 +474,44 @@ export class OdooTestContainer {
         console.log(`✅ Saved Odoo database snapshot ${snapshot.key}`);
       }
 
+      const database = this.options.database;
+      const { adminPassword, startupTimeout } = this.options;
       return {
         odooContainer: startedOdooContainer,
         postgresContainer,
         client,
         moduleManager,
         url,
-        database: this.options.database,
+        database,
+        odooVersion: odooVer,
+        captureCheckpoint: (dir, options = {}) =>
+          writeCheckpoint(
+            dir,
+            { odooVersion: odooVer, database },
+            {
+              pgDump: (file) => dumpDatabase(postgresContainer, database, pgUser, file),
+              filestoreTar:
+                options.includeFilestore === false
+                  ? undefined
+                  : (file) => archiveFilestore(startedOdooContainer, database, file),
+            },
+          ),
+        restoreCheckpoint: async (source) => {
+          // Verify private staged copies before the first destructive step,
+          // then restore from those exact files.
+          const staged = await stageVerifiedCheckpoint(source, { odooVersion: odooVer });
+          try {
+            assertCheckpointDatabase(staged.artifact, database);
+            client.logout();
+            await restoreDatabase(postgresContainer, database, pgUser, staged.pgDumpPath);
+            await replaceFilestore(startedOdooContainer, database, staged.filestoreTarPath);
+            await reloadOdoo(startedOdooContainer, startupTimeout);
+            await waitForOdooReady(url, database, adminPassword);
+            await client.authenticate();
+          } finally {
+            await staged.cleanup();
+          }
+        },
         cleanup: async () => {
           console.log('🧹 Cleaning up Odoo testcontainer...');
           client.logout();
@@ -405,50 +566,49 @@ export class OdooTestContainer {
     return { bindMounts, addonsPaths };
   }
 
-  // ── Readiness helpers ─────────────────────────────────────────────────
-
   /**
-   * Wait for Odoo's ORM/session layer to be ready.
-   *
-   * /web/health returns 200 as soon as the HTTP listener binds, but the
-   * ORM and session handler (/web/session/authenticate) may not be ready
-   * for several more seconds. Polling authenticate — the same endpoint
-   * that clients will use immediately after startup — ensures the server
-   * is truly ready before we hand it to the test.
+   * Choose the database baseline: a verified checkpoint (snapshot caching off),
+   * a snapshot cache hit, or a cold init.
    */
-  private async waitForOdooReady(url: string, database: string, maxAttempts = 30): Promise<void> {
-    const authPayload = JSON.stringify({
-      jsonrpc: '2.0',
-      method: 'call',
-      params: { db: database, login: 'admin', password: this.options.adminPassword },
-    });
-
-    for (let i = 0; i < maxAttempts; i++) {
-      try {
-        const response = await fetch(`${url}/web/session/authenticate`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: authPayload,
-        });
-
-        if (response.ok) {
-          // Odoo returns HTTP 200 even before the DB exists, with uid=false.
-          // Only proceed when uid is a positive integer (auth succeeded).
-          const data = (await response.json()) as { result?: { uid?: number | false } };
-          if (data.result?.uid) {
-            console.log(`✅ Odoo session handler ready (attempt ${i + 1})`);
-            return;
-          }
-        }
-      } catch {
-        // not ready yet — swallow and retry
-      }
-
-      console.log(`⏳ Waiting for Odoo session handler... (attempt ${i + 1}/${maxAttempts})`);
-      await new Promise((resolve) => setTimeout(resolve, 2000));
+  private async prepareBaseline(
+    odooVersion: string,
+    pgImage: string,
+  ): Promise<{ checkpoint?: StagedCheckpoint; snapshot: SnapshotCache; snapshotHit: boolean }> {
+    const checkpoint = await this.verifyStartCheckpoint(odooVersion);
+    try {
+      if (checkpoint) this.options.database = checkpoint.artifact.database;
+      const snapshot = createSnapshotCache(checkpoint ? false : this.options.snapshot, {
+        odooVersion,
+        postgresImage: pgImage,
+        modules: this.options.modules,
+        addonsPath: this.options.addonsPath,
+        database: this.options.database,
+        adminPassword: this.options.adminPassword,
+        env: this.options.env,
+      });
+      const snapshotHit = hasSnapshot(snapshot);
+      if (checkpoint) console.log('⚡ Starting Odoo testcontainer from checkpoint');
+      else announceStart(snapshot, snapshotHit, this.options.modules);
+      return { checkpoint, snapshot, snapshotHit };
+    } catch (error) {
+      await checkpoint?.cleanup();
+      throw error;
     }
+  }
 
-    throw new Error('Odoo session handler did not become ready within timeout');
+  /** Verify fromCheckpoint before any container starts. */
+  private async verifyStartCheckpoint(odooVersion: string): Promise<StagedCheckpoint | undefined> {
+    if (this.options.fromCheckpoint === undefined) return undefined;
+    const staged = await stageVerifiedCheckpoint(this.options.fromCheckpoint, { odooVersion });
+    try {
+      if (this.explicitDatabase !== undefined) {
+        assertCheckpointDatabase(staged.artifact, this.explicitDatabase);
+      }
+    } catch (error) {
+      await staged.cleanup();
+      throw error;
+    }
+    return staged;
   }
 
   // ── Module installation ───────────────────────────────────────────────

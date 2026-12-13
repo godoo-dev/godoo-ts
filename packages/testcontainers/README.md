@@ -7,6 +7,7 @@ A custom Testcontainers module for Odoo development in Node.js.
 - 🐳 **Fresh containers** for each test run (no shared state!)
 - 📦 **Module auto-installation** with dependency resolution
 - ⚡ **Local DB snapshots** so repeated `startOdoo()` calls skip Odoo init/module install
+- 💾 **Post-seed checkpoints** of the database and filestore for fast replay across files and CI jobs
 - 🎯 **High-level presets** for common Odoo setups
 - 🔧 **Custom addons support** (mount your own modules)
 - ⚡ **Parallel test execution** (each test gets its own Odoo)
@@ -132,6 +133,59 @@ const odoo = await startOdoo({
 You can also set `ODOO_TESTCONTAINERS_SNAPSHOT=disabled` or
 `ODOO_TESTCONTAINERS_SNAPSHOT_DIR=/path/to/cache`.
 
+### Checkpoints
+
+A checkpoint captures the state of a running container after your own seeding: a
+`pg_dump -Fc` of the database plus a tar of `/var/lib/odoo/filestore/<database>`, described by a
+`checkpoint.json` manifest with SHA-256 digests of both files.
+
+```typescript
+const odoo = await startOdoo({ modules: ['sale'] });
+await seedMyFixtures(odoo.client);
+
+// Capture once (written atomically: a failed capture never leaves a partial checkpoint)
+await odoo.captureCheckpoint('.cache/checkpoints/sales-seed');
+
+// Roll the same container back between tests
+await odoo.restoreCheckpoint('.cache/checkpoints/sales-seed');
+
+// Or start a new container directly from the checkpoint (another test file, a CI job, ...)
+const replay = await startOdoo({ fromCheckpoint: '.cache/checkpoints/sales-seed' });
+```
+
+- `captureCheckpoint(dir, { includeFilestore })` writes a uniquely named `database-<id>.dump`,
+  `filestore-<id>.tar` (unless `includeFilestore: false`) and `checkpoint.json` into `dir`. The new
+  manifest atomically replaces the old one, and only then are the previous checkpoint's files
+  deleted, so a failed capture leaves the previous checkpoint usable. `dir` must be new, empty or
+  already hold a checkpoint; other non-empty directories are refused. Let writers finish before
+  capturing so the database and filestore reflect the same state.
+- `restoreCheckpoint(checkpoint)` accepts the checkpoint directory, its `checkpoint.json` path or
+  the artifact returned by `captureCheckpoint()`/`loadCheckpoint()`. It drops and restores the
+  database (terminating open sessions), replaces the filestore (clearing it when the checkpoint has
+  none), then restarts the Odoo server process in place (`SIGHUP`) so the Registry and caches are
+  rebuilt from the restored data. The container, its mapped ports and `url` are unchanged, and
+  `client` is re-authenticated in place.
+- `startOdoo({ fromCheckpoint })` restores the database and filestore before Odoo first starts and
+  skips Odoo init and the snapshot cache. `database` defaults to the checkpoint's database and must
+  match it when given; requested `modules` are still installed if missing.
+
+Before anything is dropped or started, the checkpoint is verified: manifest `format` and `version`,
+the Odoo version (it must match the container's), a safe database name, file paths that stay inside
+the checkpoint directory, both SHA-256 digests, and every filestore tar entry. Restore and
+`fromCheckpoint` copy the files into a private temporary directory, verify those copies and restore
+from them, so the verified bytes are the restored bytes. Tars are limited to what capture emits:
+regular files and directories under `filestore/<database>` plus per-entry PAX headers with safe
+metadata; absolute paths, `..`, links, sparse files, global/GNU extension headers, size or
+`linkpath` overrides and special files are rejected.
+
+`loadCheckpoint(path)` only parses and validates the manifest and binds it to its directory;
+`verifyCheckpoint(checkpoint, { odooVersion })` additionally checks file containment, SHA-256
+digests and tar entries, without a container. The digests live in the manifest itself, so they prove
+integrity only if the manifest comes from a trusted source; they do not authenticate it.
+
+Checkpoints hold your test data, including password hashes and attachment contents; keep them
+out of version control unless the seed data is meant to be shared.
+
 ### With OCA Modules
 
 ```typescript
@@ -186,6 +240,7 @@ Creates and starts an Odoo testcontainer.
 - `env?: Record<string, string>` - Additional environment variables
 - `startupTimeout?: number` - Startup timeout in ms (default: 180000)
 - `snapshot?: boolean | SnapshotCacheOptions` - Local DB snapshot caching (default: enabled)
+- `fromCheckpoint?: CheckpointArtifact | string` - Start from a verified checkpoint
 
 **Returns:** `StartedOdooContainer`
 
@@ -193,7 +248,28 @@ Creates and starts an Odoo testcontainer.
 - `moduleManager: ModuleManager` - Module management operations
 - `url: string` - Odoo URL
 - `database: string` - Database name
+- `odooVersion: string` - Normalised Odoo version (e.g. `'18.0'`)
+- `captureCheckpoint(dir, options?): Promise<CheckpointArtifact>` - Write a checkpoint
+- `restoreCheckpoint(checkpoint): Promise<void>` - Restore a checkpoint in place
 - `cleanup(): Promise<void>` - Cleanup function
+
+### CheckpointArtifact
+
+The parsed `checkpoint.json` (`CHECKPOINT_MANIFEST_FILE`); file paths are relative to the
+checkpoint directory.
+
+```typescript
+interface CheckpointArtifact {
+  readonly format: 'godoo-odoo-checkpoint';
+  readonly version: 1;
+  readonly odooVersion: string;
+  readonly database: string;
+  readonly pgDumpFile: string;
+  readonly pgDumpSha256: string;
+  readonly filestoreTarFile?: string;
+  readonly filestoreTarSha256?: string;
+}
+```
 
 ### AddonsMount
 

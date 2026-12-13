@@ -9,6 +9,7 @@
  * - High-level presets for common Odoo setups
  * - Custom addons support (mount local directories)
  * - Automatic cleanup after tests
+ * - Post-seed checkpoints (database + filestore) for fast replay
  *
  * @example
  * ```typescript
@@ -30,6 +31,15 @@
  * ```
  */
 
+export {
+  type CaptureCheckpointOptions,
+  CHECKPOINT_MANIFEST_FILE,
+  type CheckpointArtifact,
+  loadCheckpoint,
+  type VerifiedCheckpoint,
+  type VerifyCheckpointOptions,
+  verifyCheckpoint,
+} from './checkpoint.js';
 export {
   type AddonsMount,
   OdooTestContainer,

@@ -258,6 +258,12 @@ function assertCheckpointDatabase(artifact: CheckpointArtifact, database: string
   }
 }
 
+/**
+ * Keep the process that calls `start()` alive while other processes use its URL.
+ * A pending Promise alone cannot keep Node running. On exit, Ryuk can remove
+ * the containers without a guaranteed grace period. After the last consumer
+ * finishes, release any keep-alive timer and await the result's `cleanup()`.
+ */
 export class OdooTestContainer {
   private options: Required<
     Omit<OdooTestContainerOptions, 'addonsPath' | 'env' | 'snapshot' | 'fromCheckpoint'>

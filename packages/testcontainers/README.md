@@ -77,6 +77,39 @@ const records = await client.searchRead('res.partner', []);
 await odoo.cleanup();
 ```
 
+### Share Odoo with other processes
+
+Keep the Node.js process that called `start()` running until the last consumer
+finishes. Passing the URL to another process leaves ownership with the starter.
+Once it exits, Testcontainers' resource reaper (Ryuk) can remove the containers.
+There is no guaranteed grace period.
+
+An unresolved Promise alone lets Node exit when the event loop drains. This
+standalone script keeps a timer active and waits for a shutdown signal. Run it
+as an ES module on a Unix host, then use the URL from the `READY` line in other
+processes on the same host. After the last consumer finishes, send `SIGTERM`
+to the printed PID with `kill -TERM <pid>`.
+
+```typescript
+import { once } from 'node:events';
+import { OdooTestContainer } from '@godoo-dev/testcontainers';
+
+const odoo = await new OdooTestContainer({ modules: ['base'], snapshot: false }).start();
+const keepAlive = setInterval(() => {}, 60_000);
+try {
+  const shutdown = once(process, 'SIGTERM');
+  console.log('READY', process.pid, odoo.url);
+  await shutdown;
+} finally {
+  clearInterval(keepAlive);
+  await odoo.cleanup();
+}
+```
+
+Wait for the script to exit so cleanup can remove Odoo, Postgres and their
+network. In CI, run the script and consumers in a job that keeps the owner
+process alive and can signal it even if a consumer fails.
+
 ### Custom Addons
 
 ```typescript

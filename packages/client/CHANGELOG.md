@@ -1,5 +1,11 @@
 # @godoo-dev/client
 
+## 0.11.0
+
+### Minor Changes
+
+- [#54](https://github.com/godoo-dev/godoo-ts/pull/54) [`e03b034`](https://github.com/godoo-dev/godoo-ts/commit/e03b034a3a1e198b88bc5abee49603bf987c8f89) Thanks [@godoo-hq-export](https://github.com/apps/godoo-hq-export)! - Read, search and save Odoo documents with nested relations. Inspect the live schema and optionally validate field names and relation commands before saving.
+
 ## 0.10.0
 
 ### Minor Changes

@@ -1,5 +1,6 @@
 // Core client, config, and factory
 export * from './client';
+export * from './documents';
 // RPC transport
 export * from './rpc';
 // Canonical Odoo search-domain and positional-RPC-arg types — re-exported

@@ -38,8 +38,11 @@ For contributors, start with [development](docs/development.md). The libraries
 provide reusable Odoo operations; standalone desired-state reconciliation belongs
 to godoo-stateman. See [library targets](docs/libraries.md)
 for capability intent and the public [Godoo organization profile](https://github.com/godoo-dev/.github/blob/main/profile/README.md)
-for family orientation. Maintainer procedures for agents live in
-[`.agents/skills`](.agents/skills): capture, docs and verification.
+for family orientation.
+
+Report bugs and requests in this repository's
+[issues](https://github.com/godoo-dev/godoo-ts/issues). Pull requests are not
+accepted; only collaborators can open them.
 
 Embedding an authorized SDK without credentials or Node filesystem access uses
 the [portable client, introspection and effect contracts](packages/client/README.md#portable-client).

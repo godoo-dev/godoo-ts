@@ -4,7 +4,7 @@
  * Tests various ways to mount custom addons from local directories.
  */
 
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -14,8 +14,12 @@ describe('Custom Addons Mounting', () => {
   let fixtureRoot: string;
   beforeAll(async () => {
     fixtureRoot = await mkdtemp(path.join(tmpdir(), 'godoo-addons-'));
-    for (const name of ['test-addons', 'oca-addons', 'custom-addons', 'oca-server-tools'])
-      await mkdir(path.join(fixtureRoot, name));
+    for (const name of ['test-addons', 'oca-addons', 'custom-addons', 'oca-server-tools']) {
+      const directory = path.join(fixtureRoot, name);
+      await mkdir(directory);
+      // Odoo runs as a different user, and the caller's umask can strip mkdir permissions.
+      await chmod(directory, 0o755);
+    }
   });
   afterAll(async () => {
     await rm(fixtureRoot, { recursive: true, force: true });

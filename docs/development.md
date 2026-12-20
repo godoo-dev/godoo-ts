@@ -49,16 +49,15 @@ published ports, authenticated ORM readiness and observed-major assertions. It
 logs exact image/container/module identity and cleans only its own resources.
 Tests use disposable databases and temporary addon directories; evidence survives
 teardown outside the checkout. Do not log credentials or load private connections.
-See the [verification skill](../.agents/skills/godoo-ts-verification/SKILL.md) for
-cleanup checks.
 
 ## Working in this repository
 
-Work, open decisions and remaining acceptance live in
-[GitHub issues](https://github.com/godoo-dev/godoo-ts/issues). Project skills in
-`.agents/skills` hold the maintainer procedures: `godoo-ts-capture` for issues and
-knowledge routing, `godoo-ts-docs` for this documentation, and
-`godoo-ts-verification` for checks. There is no `AGENTS.md` or `CLAUDE.md`.
+Bug reports and requests from anyone belong in this repository's
+[issues](https://github.com/godoo-dev/godoo-ts/issues). Pull requests are not
+accepted; only collaborators can open them. Maintainers keep their own work
+records, open decisions and remaining acceptance in the development hub this
+project is developed from. Maintainers' procedures are not part of this
+repository. There is no `AGENTS.md` or `CLAUDE.md`.
 
 Temporary working files go in `.scratch/` at the checkout root; it is git-ignored,
 and Biome reads the ignore file. Claude Code enables the official

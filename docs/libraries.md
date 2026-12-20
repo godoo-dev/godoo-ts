@@ -20,6 +20,8 @@ they do not establish customer-instance or business acceptance.
 
 ## Client
 
+- Read and save whole documents with ordered relation commands. Use the live
+  schema for optional preflight checks. See [Documents](../packages/client/README.md#documents).
 - Authenticate and execute supported Odoo RPC operations with clear transport and
   structured failure behavior.
 - Offer ergonomic record operations, domains, context, pagination and relations.

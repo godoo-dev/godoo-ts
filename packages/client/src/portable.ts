@@ -9,6 +9,7 @@ export type {
   SearchReadOptions,
   ServiceClient,
 } from './client/types';
+export * from './documents';
 export type { Domain, DomainClause, RpcArg } from './rpc/types';
 export * from './safety';
 export * from './services';

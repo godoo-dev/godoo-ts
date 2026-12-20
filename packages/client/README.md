@@ -134,6 +134,65 @@ export ODOO_USER=admin
 export ODOO_PASSWORD=admin
 ```
 
+## Documents
+
+<!-- atlas: base/web-document-read-save -->
+
+Use the document helpers to fetch nested fields or save a record together with
+its lines. One `web_save` writes the whole document. If a line fails, Odoo
+rolls back the other changes in that save. Separate calls have separate
+transactions. Use `call` (raw `execute_kw`) for custom methods or options
+outside these helpers.
+
+With an authenticated client, create a partner and a tag together.
+
+```ts
+import { documentRead, documentSave, documentSchema, documentSearchRead } from '@godoo-dev/client';
+
+const model = 'res.partner';
+const specification = { name: {}, category_id: { fields: { name: {} } } };
+const [partner] = await documentSave<{ id: number }>(
+  client,
+  model,
+  {
+    name: 'Example',
+    category_id: { $commands: [{ op: 'create', values: { name: 'Visitor' } }] },
+  },
+  { specification, validate: true },
+);
+if (partner) {
+  await documentRead(client, model, partner.id, { specification });
+  await documentSave(client, model, { name: 'Example Ltd' }, { id: partner.id, specification });
+}
+const { records, length } = await documentSearchRead(client, model, [], {
+  specification,
+  limit: 10,
+});
+const { fields } = await documentSchema(client, model, { depth: 1, detail: 'full' });
+```
+
+Read and save return lists. Omit `id` to create. The `specification` defaults
+to `{}` and selects the fields returned. Pass `context` in the options for
+any helper.
+
+For One2many and Many2many, list operations in execution order in `$commands`.
+Use `create` with `values`, `update` with `id` and `values`, or `link`, `unlink`
+or `delete` with `id`. `delete` removes the record itself. `unlink` removes
+the relationship and can cascade. `clear` removes all links and `set` replaces
+them with `ids`. Nested values accept the same syntax. The client treats
+the whole save as WRITE, including deletes.
+
+Schema uses the caller’s `fields_get`. Basic detail requests type, relation,
+required, readonly and selection metadata. Full adds labels and help.
+Depth 0 (default) describes only the model. Depth 1 or 2 adds nested `fields`
+for each relation, which can require many calls.
+
+Malformed command envelopes always fail locally. Set `validate: true` to
+check unknown and readonly fields and command targets, including nested
+creates and updates. This adds metadata reads before the save. Other values,
+including raw command arrays, pass through. Odoo checks defaults, related
+IDs, permissions and constraints.
+
 ## Service Accessors
 
 ### Mail (Chatter)

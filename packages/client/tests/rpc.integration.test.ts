@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { required } from '../../../scripts/test-assertions.js';
 import { OdooClient } from '../src/client/odoo-client.js';
+import { documentRead, documentSave, documentSearchRead } from '../src/documents.js';
 import { OdooAuthError } from '../src/types/errors.js';
 
 describe('OdooClient RPC Integration', () => {
@@ -70,6 +71,36 @@ describe('OdooClient RPC Integration', () => {
 
     afterAll(() => {
       client.logout();
+    });
+
+    it('saves and projects a partner with an inline tag', async () => {
+      const model = 'res.partner';
+      const specification = { name: {}, category_id: { fields: { name: {} } } };
+      type Partner = { id: number; category_id: { id: number; name: string }[] };
+      const [row] = await documentSave<Partner>(
+        client,
+        model,
+        {
+          name: 'Example',
+          category_id: { $commands: [{ op: 'create', values: { name: 'Visitor' } }] },
+        },
+        { specification, validate: true },
+      );
+      const { id, category_id } = required(row);
+      try {
+        expect(category_id).toMatchObject([{ name: 'Visitor' }]);
+        await documentSave(client, model, { name: 'Example Ltd' }, { id, specification });
+        const rows = await documentRead(client, model, id, { specification });
+        expect(rows).toMatchObject([{ id, name: 'Example Ltd', category_id }]);
+        const page = await documentSearchRead(client, model, [['id', '=', id]], {
+          specification,
+          limit: 1,
+        });
+        expect(page.records).toEqual(rows);
+      } finally {
+        await client.unlink(model, [id]);
+        await client.unlink('res.partner.category', [required(category_id[0]).id]);
+      }
     });
 
     it('returns record rows through the generic call API', async () => {

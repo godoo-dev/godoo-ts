@@ -1,27 +1,28 @@
 export interface AudienceEvidence {
-  audience: 'token-link';
-  kind: 'rendered';
+  audience: 'token-link' | 'email' | 'report' | 'followers' | 'public';
+  kind: 'rendered' | 'tracked' | 'download';
+  when?: { public: true };
   via: string;
-  /** Applies to a valid task token. A group check may also apply in the template. */
+  /** A template group check may apply. */
   templateGroups: boolean;
-  /** The field has an ORM group restriction. The page reads a sudoed task. */
+  /** The field has an ORM group restriction. */
   fieldGroups: boolean;
 }
 
 export interface AudienceCoverage {
-  surface: 'task-token-page';
+  surface: 'task-token-page' | 'mail-template' | 'qweb-report' | 'tracking' | 'public-attachment';
   views: string[];
 }
 
 export interface AudienceManifest {
-  schemaVersion: 1;
+  schemaVersion: 1 | 2;
   target: { url: string; database: string; uuid: string; version: string };
   generatedAt: string;
   fingerprint: string;
   models: Record<
     string,
     {
-      coverage: AudienceCoverage;
+      coverage: AudienceCoverage | AudienceCoverage[];
       fields: Record<string, AudienceEvidence[]>;
     }
   >;
@@ -29,7 +30,7 @@ export interface AudienceManifest {
 
 export interface FieldAudience {
   status: 'potential-exposure' | 'no-known-exposure' | 'not-covered';
-  coverage?: AudienceCoverage;
+  coverage?: AudienceCoverage | AudienceCoverage[];
   evidence: AudienceEvidence[];
 }
 
@@ -41,27 +42,64 @@ function nonempty(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0;
 }
 
-function evidence(value: unknown): boolean {
+function exposure(value: Record<string, unknown>, version: number): boolean {
+  if (value.audience !== 'public' && value.when !== undefined) return false;
+  if (value.audience === 'token-link') return value.kind === 'rendered';
+  if (version === 1) return false;
+  switch (value.audience) {
+    case 'email':
+    case 'report':
+      return value.kind === 'rendered';
+    case 'followers':
+      return value.kind === 'tracked';
+    case 'public':
+      return (
+        value.kind === 'download' &&
+        record(value.when) &&
+        Object.keys(value.when).length === 1 &&
+        value.when.public === true
+      );
+    default:
+      return false;
+  }
+}
+
+function evidence(value: unknown, version: number): boolean {
   return (
     record(value) &&
-    value.audience === 'token-link' &&
-    value.kind === 'rendered' &&
+    exposure(value, version) &&
     nonempty(value.via) &&
     typeof value.templateGroups === 'boolean' &&
     typeof value.fieldGroups === 'boolean'
   );
 }
 
-function model(value: unknown): boolean {
+function coverage(value: unknown): boolean {
   return (
     record(value) &&
-    record(value.coverage) &&
-    value.coverage.surface === 'task-token-page' &&
-    Array.isArray(value.coverage.views) &&
-    value.coverage.views.every(nonempty) &&
-    record(value.fields) &&
+    nonempty(value.surface) &&
+    ['task-token-page', 'mail-template', 'qweb-report', 'tracking', 'public-attachment'].includes(
+      value.surface,
+    ) &&
+    Array.isArray(value.views) &&
+    value.views.every(nonempty)
+  );
+}
+
+function model(value: unknown, version: number): boolean {
+  if (!record(value) || !record(value.fields)) return false;
+  const checked = value.coverage;
+  const valid =
+    version === 1
+      ? record(checked) && checked.surface === 'task-token-page' && coverage(checked)
+      : Array.isArray(checked) && checked.length > 0 && checked.every(coverage);
+  return (
+    valid &&
     Object.values(value.fields).every(
-      (entries) => Array.isArray(entries) && entries.length > 0 && entries.every(evidence),
+      (entries) =>
+        Array.isArray(entries) &&
+        entries.length > 0 &&
+        entries.every((item) => evidence(item, version)),
     )
   );
 }
@@ -76,18 +114,18 @@ function target(value: unknown): boolean {
   );
 }
 
-/** Inspect an untrusted or persisted v1 manifest without doing any Odoo RPC. */
+/** Inspect an untrusted or persisted v1 or v2 manifest without doing any Odoo RPC. */
 export function parseAudienceManifest(value: unknown): AudienceManifest {
   if (
     !record(value) ||
-    value.schemaVersion !== 1 ||
+    (value.schemaVersion !== 1 && value.schemaVersion !== 2) ||
     !target(value.target) ||
     typeof value.generatedAt !== 'string' ||
     !Number.isFinite(Date.parse(value.generatedAt)) ||
     typeof value.fingerprint !== 'string' ||
     !/^[0-9a-f]{64}$/.test(value.fingerprint) ||
     !record(value.models) ||
-    !Object.values(value.models).every(model)
+    !Object.values(value.models).every((entry) => model(entry, Number(value.schemaVersion)))
   ) {
     throw new TypeError('Invalid field audience manifest');
   }

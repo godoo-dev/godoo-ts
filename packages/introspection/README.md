@@ -271,7 +271,8 @@ Run `odoo-introspect audience-manifest > audience.json` with `ODOO_URL`,
 `ODOO_DB`, `ODOO_USER` and `ODOO_PASSWORD`. The direct API is
 `scanFieldAudience(client, { url, database })`. Use a dedicated identity that
 can read the database UUID through `ir.config_parameter.get_param`, installed
-modules, task field definitions and combined `ir.ui.view` QWeb architecture.
+modules, field definitions, combined `ir.ui.view` QWeb architecture, report
+actions, mail templates and tracking metadata.
 Stock Odoo grants these technical reads through Settings alongside broader
 access. The scanner issues those metadata calls and normal Odoo authentication.
 
@@ -283,14 +284,24 @@ const manifest = parseAudienceManifest(JSON.parse(await readFile('audience.json'
 const description = getFieldAudience(manifest, 'project.task', 'description');
 ```
 
-Keep the version 1 JSON private. It records the Odoo target, scan fingerprint,
-and model coverage and field evidence. Evidence names the QWeb view and marks
-template and ORM group conditions separately. A valid task token can expose
-fields from the body and link preview, including in employee-only projects.
+Keep the JSON private. The Odoo 18 and 19 scanner writes version 2. Upgrade
+readers before switching the CLI. Version 1 snapshots remain readable and
+have a single coverage object. Version 2 lists the surfaces checked per model.
+The first new scan changes the fingerprint. Compare scans with
+`isAudienceManifestStale(saved, current)`.
 
-The scan covers curated expressions and static calls in Odoo 18 task token
-pages. `no-known-exposure` is bounded by that coverage. Compare two scans
-with `isAudienceManifestStale(saved, current)`. The artifact is separate
-from native `fields_get` and the effects contract.
+| Audience     | Evidence                                                                                                   | Limits                                                                                                              |
+| ------------ | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `token-link` | Task page body and link preview in combined QWeb views                                                     | A valid token can expose fields even in employee-only projects. <!-- atlas: project/task-token-page-description --> |
+| `email`      | Active mail template IDs with inline `{{ object.field }}` subjects or direct QWeb body outputs             | The scanner does not determine recipients.                                                                          |
+| `report`     | Combined HTML and PDF report views with direct outputs from a `docs` loop, including static template calls | The scanner does not resolve `t-set` aliases or determine who gets a report.                                        |
+| `followers`  | Tracked fields on mail threads                                                                             | Subtype, follower subscriptions and delivery depend on the write.                                                   |
+| `public`     | Anonymous `/web/content/<id>` downloads of `ir.attachment.datas`                                           | `when.public` must hold on the attachment. The scanner reads no attachment records.                                 |
 
-<!-- atlas: project/task-token-page-description -->
+Evidence is potential. Group flags record template and ORM restrictions.
+The scanner checks English templates and recognizes direct `t-field`, `t-out`
+and `t-esc` references. For dotted paths it records the first field only.
+Dynamic expressions, custom controllers, general public ACLs and other
+website routes can expose more. Treat `no-known-exposure` as limited to
+the reported coverage. Native `fields_get` and the effects contract stay
+separate.

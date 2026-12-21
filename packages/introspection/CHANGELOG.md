@@ -1,5 +1,11 @@
 # @godoo-dev/introspection
 
+## 0.4.0
+
+### Minor Changes
+
+- [#59](https://github.com/godoo-dev/godoo-ts/pull/59) [`0da4d1c`](https://github.com/godoo-dev/godoo-ts/commit/0da4d1cd070358ece1735f5803ff052cdf87f543) Thanks [@godoo-hq-export](https://github.com/apps/godoo-hq-export)! - Scan Odoo 18 and 19 mail templates, QWeb reports, tracked fields and public attachment downloads alongside task token pages. Upgrade readers before using the version 2 CLI output. Readers accept both versions.
+
 ## 0.3.2
 
 ### Patch Changes

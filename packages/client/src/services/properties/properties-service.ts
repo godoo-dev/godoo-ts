@@ -25,6 +25,8 @@ import type { PropertiesUpdate } from './types';
  * normalizes supported server-returned properties, then merges changes and writes
  * the result. It cannot preserve hidden stored keys or prevent concurrent lost
  * updates. Reads and writes are not atomic, including across a batch.
+ * @see atlas:base/properties-full-replacement-danger
+ * @see atlas:base/properties-safe-update-helpers
  */
 export class PropertiesService {
   /** @internal */

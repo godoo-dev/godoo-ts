@@ -60,7 +60,10 @@ export class OdooClient extends OdooClientCore {
     return this.transport.getSession();
   }
 
-  /** Read server-reported version facts; does not authenticate or infer addon support. */
+  /**
+   * Read `common.version` without authenticating or changing the session.
+   * @see atlas:reference/version-detection
+   */
   getServerInfo(): Promise<OdooServerInfo> {
     return this.transport.getServerInfo();
   }

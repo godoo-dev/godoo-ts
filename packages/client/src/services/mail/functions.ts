@@ -1,32 +1,3 @@
-/**
- * Mail / Chatter standalone functions for Odoo
- *
- * Two functions, two intents — no confusion possible:
- * - postInternalNote()  → staff-only note (subtype: mail.mt_note)
- * - postOpenMessage()   → public message visible to ALL followers (subtype: mail.mt_comment)
- *
- * Body is ALWAYS HTML. Plain text is auto-wrapped in <p> tags.
- * Empty body throws immediately — Odoo silently accepts it but it's always a bug.
- *
- * ## Implementation: message_post with body_is_html
- *
- * Uses Odoo's `message_post()` RPC method, which handles the full messaging
- * pipeline: follower notifications, auto-subscription, reply-to, post-hooks.
- *
- * The `body_is_html=True` kwarg is required because `message_post` escapes
- * plain strings via `markupsafe.escape()`. This kwarg converts the body to
- * a `Markup` object server-side, preserving HTML as-is.
- *
- * Verified empirically against Odoo 17:
- * - message_post without body_is_html → HTML escaped (broken)
- * - message_post with body_is_html    → HTML preserved ✓
- * - Follower notifications created    → ✓ (for mt_comment subtype)
- * - Internal notes (mt_note)          → no notifications (correct)
- * - Return value                      → message ID (number)
- *
- * @see https://github.com/odoo/odoo/blob/17.0/addons/mail/models/mail_thread.py — message_post
- */
-
 import type { ServiceClient } from '../../client/types';
 import { OdooValidationError } from '../../types/errors';
 import type { PostMessageOptions } from './types';
@@ -36,12 +7,8 @@ const SUBTYPE_COMMENT_XMLID = 'mail.mt_comment';
 const SUBTYPE_NOTE_XMLID = 'mail.mt_note';
 
 /**
- * Ensure body is valid HTML. Throws on empty/blank input.
- *
- * Rules:
- * - Empty or whitespace-only → throws OdooValidationError
- * - Already has HTML tags → used as-is
- * - Plain text → wrapped in <p>...</p>
+ * Trim the body and reject blank input. Wrap it in a paragraph unless it
+ * starts with `<`. This helper does not escape or sanitize input.
  */
 export function ensureHtmlBody(body: string): string {
   if (!body?.trim()) {
@@ -64,13 +31,9 @@ export function ensureHtmlBody(body: string): string {
 }
 
 /**
- * Call message_post on a record. Handles body_is_html, is_internal, and common parameters.
- *
- * IMPORTANT: message_post does NOT set is_internal from the subtype.
- * We must pass is_internal explicitly for internal notes.
- * Verified empirically: mt_note without is_internal=true → is_internal stays false.
- *
- * @returns Created mail.message ID
+ * Request HTML handling for both subtypes. On Odoo 18 the server can strip
+ * unsafe attributes or escape the body depending on the caller.
+ * @see atlas:mail/chatter-html-body
  */
 async function callMessagePost(
   client: ServiceClient,
@@ -126,14 +89,12 @@ async function callMessagePost(
 /**
  * Post an internal note on a record's chatter.
  *
- * Internal notes use the `mail.mt_note` subtype — visible only to internal
- * (staff) users. Portal users and public visitors will NOT see them.
- * No email notification is sent to followers (this is standard Odoo behavior
- * for notes).
+ * Send `mail.mt_note` with `is_internal: true`. On Odoo 18, an unaddressed
+ * note is hidden from portal users in the record's chatter. Subscribed internal
+ * followers can still receive notifications. For confidential notes, leave
+ * external partners out of `partnerIds`.
  *
- * The target model MUST inherit from mail.thread (most business models do:
- * res.partner, crm.lead, sale.order, account.move, project.task, etc.)
- *
+ * @remarks The model must support `mail.thread`.
  * @param client - Authenticated ServiceClient instance
  * @param model  - Odoo model name (e.g. 'res.partner', 'crm.lead')
  * @param resId  - ID of the record to post on
@@ -143,6 +104,8 @@ async function callMessagePost(
  *                   'Spoke with warehouse, stock arrives Friday.'
  * @param options - Optional: partnerIds to @mention, attachmentIds
  * @returns Created mail.message ID
+ * @see atlas:mail/chatter-note-vs-message
+ * @see atlas:mail/chatter-follower-notifications
  */
 export async function postInternalNote(
   client: ServiceClient,
@@ -157,12 +120,10 @@ export async function postInternalNote(
 /**
  * Post an open (public) message on a record's chatter.
  *
- * Open messages use the `mail.mt_comment` subtype — visible to ALL followers,
- * including portal users and external partners. Email notifications ARE sent
- * to followers (standard Odoo behavior for comments).
+ * Use `mail.mt_comment` with `is_internal: false`. Portal visibility depends on
+ * record access. Follower notifications depend on subtype subscriptions.
  *
- * The target model MUST inherit from mail.thread.
- *
+ * @remarks The model must support `mail.thread`.
  * @param client - Authenticated ServiceClient instance
  * @param model  - Odoo model name (e.g. 'res.partner', 'crm.lead')
  * @param resId  - ID of the record to post on
@@ -172,6 +133,8 @@ export async function postInternalNote(
  *                   'We have received your payment. Thank you!'
  * @param options - Optional: partnerIds to @mention, attachmentIds
  * @returns Created mail.message ID
+ * @see atlas:mail/chatter-note-vs-message
+ * @see atlas:mail/chatter-follower-notifications
  */
 export async function postOpenMessage(
   client: ServiceClient,

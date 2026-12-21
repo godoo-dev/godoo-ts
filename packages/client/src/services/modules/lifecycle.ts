@@ -93,11 +93,9 @@ function requireIdentities(
 }
 
 /**
- * Supported Odoo 17/18 _button_immediate_function/next completion responses.
- * Registered todo windows come from action.read() and action_launch adds
- * disable_log. A module-operation wizard is pending work, even if every module
- * already reports installed. Unknown/custom responses fail closed.
- * @see atlas:base/modules-install-lifecycle
+ * Recognize completion metadata without executing returned actions. Treat a
+ * module-operation wizard as pending even when every module reports installed.
+ * Reject unknown responses.
  */
 function isCompletionResponse(response: unknown): boolean {
   if (!response || typeof response !== 'object' || Array.isArray(response)) return false;

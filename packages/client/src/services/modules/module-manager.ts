@@ -53,7 +53,11 @@ export class ModuleManager {
     return this._catalogRevision;
   }
 
-  /** Explicit install with fresh dependency postconditions; installed modules are verified no-ops. */
+  /**
+   * Install the module and verify its dependencies after Odoo resolves them.
+   * Already installed modules are verified no-ops.
+   * @see atlas:base/modules-install-lifecycle
+   */
   installModule(
     moduleName: string,
     options: ModuleOperationOptions = {},
@@ -129,7 +133,7 @@ export class ModuleManager {
     return updatedModule;
   }
 
-  /** Explicit upgrade with fresh dependency postconditions; Odoo owns dependent upgrades. */
+  /** Explicit upgrade with fresh dependency postconditions. */
   upgradeModule(
     moduleName: string,
     options: ModuleOperationOptions = {},

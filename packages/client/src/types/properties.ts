@@ -10,6 +10,7 @@
  * - many2one, many2many, selection, tags (relational-like types)
  * - separator (UI type)
  *
+ * @see atlas:base/properties-type-taxonomy
  * @see https://github.com/odoo/odoo/blob/17.0/odoo/fields.py#L3188 - Properties class
  * @see https://github.com/odoo/odoo/blob/17.0/odoo/fields.py#L3419 - PropertiesDefinition class
  * @see https://github.com/odoo/odoo/blob/17.0/addons/crm/models/crm_lead.py - lead_properties usage

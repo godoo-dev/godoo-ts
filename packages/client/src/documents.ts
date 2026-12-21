@@ -137,6 +137,7 @@ function requireKeys(value: Values, ...keys: string[]) {
 }
 
 // atlas: base/web-document-read-save
+// atlas: base/relations-rpc-commands
 async function command(
   value: unknown,
   nested: (values: Values) => Promise<Values>,
@@ -211,6 +212,7 @@ async function encode(
  * Use DocumentCommands for ordered relation edits. Other values pass through.
  * Set validate to check fields and relation targets with fields_get before writing.
  * Invalid commands and failed preflight checks throw OdooValidationError.
+ * @see atlas:base/introspect-fields-get
  * @see atlas:base/web-document-read-save
  */
 export async function documentSave<T extends object = Values>(

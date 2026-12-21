@@ -34,6 +34,8 @@ function asReadFormat(value: unknown): PropertiesReadFormat {
  * @param propertiesField - Properties field name (e.g., 'lead_properties')
  * @param updates - Properties to update (partial object)
  * @returns Promise that resolves when update is complete
+ * @see atlas:base/properties-full-replacement-danger
+ * @see atlas:base/properties-safe-update-helpers
  */
 export async function updateSafely(
   client: ServiceClient,

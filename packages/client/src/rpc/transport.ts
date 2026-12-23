@@ -66,7 +66,10 @@ export class JsonRpcTransport {
     return this.sessionInfo;
   }
 
-  /** Read common.version without authentication, credentials or session mutation. */
+  /**
+   * Read `common.version` without authenticating or changing the session.
+   * @see atlas:reference/version-detection
+   */
   async getServerInfo(): Promise<OdooServerInfo> {
     const result = await this.callRpc<unknown>('call', {
       service: 'common',

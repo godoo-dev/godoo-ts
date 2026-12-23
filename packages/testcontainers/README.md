@@ -22,6 +22,10 @@ is a caller choice, not a pinned dependency. The Postgres image comes from the
 package's `postgres.Dockerfile`, where Dockerfile-aware update tools can find it. A Postgres major
 bump changes snapshot keys, so it is reviewed like any other dependency update.
 
+Postgres runs with `fsync`, `synchronous_commit` and `full_page_writes` off: the database is
+disposable, and skipping the flushes keeps cold starts fast on slow disks. It counts as ready once it
+accepts TCP connections, after the image has finished initialising it.
+
 ## Installation
 
 ```bash

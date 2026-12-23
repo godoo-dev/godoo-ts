@@ -100,7 +100,6 @@ see the [introspection guide](../introspection/README.md#portable-runtime-and-fo
 Hosts must invalidate introspection metadata after schema changes.
 
 This SDK provides no MCP tools, policies, approvals or artifact receipts.
-Stateman is outside this contract.
 
 ## Quick Start
 
@@ -257,6 +256,8 @@ refreshes that catalog or installs, upgrades, uninstalls, or executes actions.
 Missing catalog entries do not prove addon source is absent from disk. Source
 availability and Python/system prerequisites remain unknown through this seam.
 
+<!-- atlas: reference/version-detection -->
+
 `getServerInfo()` calls JSON-RPC `common.version` without logging in or changing
 the session. It returns `version`, `versionInfo`, `major`, `series`,
 `protocolVersion`, the raw reported facts and the observed
@@ -344,31 +345,22 @@ After dispatch, deferred/noninstalled states, changed identities or a refused or
 malformed action response fail verification. This verifies observed state, not a
 whole-run transaction or filesystem readiness.
 
-Completion-response validation: accept an empty dictionary, a client
-`reload`, the canonical `/web` (Odoo 17) or `/odoo` (Odoo 18) self redirect, or a
-registered configuration-window
-action returned by Odoo 17 `ir.actions.todo.action_launch` (positive action ID,
-valid destination/view mode/target and `context.disable_log: true`). Reject module
-operation models (`base.module.*` and `ir.module.module`), explicit error/refusal
-markers and unsupported action shapes. A configuration window is recognized as
-completion metadata only; this client never executes it. An unchanged installed version is
-valid for an upgrade. Response validation complements fresh state/identity checks.
-
-The exact Odoo 18 redirect follows
-[`ir_module.next()` at upstream a2e1d43](https://github.com/odoo/odoo/blob/a2e1d43d94215dc98babd5674ca4d3956eef5c9e/odoo/addons/base/models/ir_module.py#L584-L599).
-Other URL paths, query strings and targets remain unsupported. This narrow
-completion contract does not certify other Odoo 18 behavior; prerequisite schema
-design and the original supplier acceptance remain based on Odoo 17.
+The client accepts an empty dictionary, a client `reload`, a self-redirect to
+exactly `/web` or `/odoo`, or a registered configuration window with a positive
+action ID, valid destination, view mode and target, and `context.disable_log: true`.
+It rejects other paths, query strings, module operation models (`base.module.*`
+and `ir.module.module`), explicit errors, refusals and unsupported actions.
+It never executes the window. An upgrade can leave the installed version unchanged.
 
 <!-- atlas: base/modules-install-lifecycle -->
 
-Odoo installs dependencies and may auto-install addons. Upgrade can refresh Odoo's
-catalog and upgrade dependent modules internally; the client does not invoke a
-separate refresh or enumerate calls to install dependencies. Inspection remains
-read-only. No automatic removal is added. Existing safety guards remain active.
+Odoo installs dependencies and may auto-install addons. The client issues no
+separate catalog refresh or individual dependency installs. Safety guards remain
+active.
 
-Only the structured Odoo 17 English cron-lock `UserError` is retried: at most
-`maxAttempts` (1–5, default 3), with `retryDelayMs` (0–30000, default 5000).
+The client retries only the structured English cron-lock `UserError` it recognizes
+from Odoo 17. `maxAttempts` ranges from 1 to 5 (default 3) and `retryDelayMs`
+from 0 to 30000 (default 5000).
 Translated/unrecognized errors propagate without retry. Each retry rechecks fresh
 prerequisites and the original module identities; postcondition failures never
 retry. Other RPC failures may follow committed work: inspect again before deciding
@@ -379,10 +371,8 @@ version. `schemaInvalidated: true`/`changed: true` mean a lifecycle call complet
 and metadata may have changed, not proof of a schema diff. Replan after successful
 lifecycle work and after uncertain failures.
 
-This API is verified with offline fake RPC tests and available in local source and
-packed artifacts; published client 0.6.1 does not contain this seam. Disposable
-Odoo acceptance is a separate check. The existing explicit `uninstallModule()`
-API is unchanged and is outside this installation/upgrade verification contract.
+`uninstallModule()` has a separate contract. The install and upgrade checks
+above do not apply to it.
 
 ### Properties
 

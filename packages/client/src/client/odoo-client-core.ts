@@ -307,6 +307,9 @@ export abstract class OdooClientCore implements ServiceClient {
    * @param domain - Search domain (e.g., [['active', '=', true]])
    * @param options - Search options (offset, limit, order, etc)
    * @returns Array of record IDs
+   * @see atlas:base/search-domain-basic
+   * @see atlas:base/search-ordering-basic
+   * @see atlas:base/search-paging-basic
    */
   async search(model: string, domain: Domain = [], options: SearchOptions = {}): Promise<number[]> {
     const kwargs: Record<string, unknown> = {};
@@ -325,6 +328,7 @@ export abstract class OdooClientCore implements ServiceClient {
    * @param ids - Record IDs to read
    * @param fields - Fields to read (empty = all fields)
    * @returns Array of record objects
+   * @see atlas:base/read-record-basic
    */
   async read<T extends object = Record<string, unknown>>(
     model: string,
@@ -345,6 +349,9 @@ export abstract class OdooClientCore implements ServiceClient {
    * @param domain - Search domain
    * @param options - Search and read options
    * @returns Array of record objects
+   * @see atlas:base/search-domain-basic
+   * @see atlas:base/search-ordering-basic
+   * @see atlas:base/search-paging-basic
    */
   async searchRead<T extends object = Record<string, unknown>>(
     model: string,
@@ -370,6 +377,7 @@ export abstract class OdooClientCore implements ServiceClient {
    * @param values - Record values
    * @param context - Optional context for creation
    * @returns Created record ID
+   * @see atlas:base/create-record-basic
    */
   async create(
     model: string,
@@ -387,6 +395,7 @@ export abstract class OdooClientCore implements ServiceClient {
    * @param values - Values to update
    * @param context - Optional context for update
    * @returns True if successful
+   * @see atlas:base/write-record-basic
    */
   async write(
     model: string,
@@ -404,6 +413,7 @@ export abstract class OdooClientCore implements ServiceClient {
    * @param model - Model name
    * @param ids - Record IDs to delete
    * @returns True if successful
+   * @see atlas:base/unlink-record-basic
    */
   async unlink(model: string, ids: number | number[]): Promise<boolean> {
     const idArray = Array.isArray(ids) ? ids : [ids];
@@ -416,6 +426,7 @@ export abstract class OdooClientCore implements ServiceClient {
    * @param model - Model name
    * @param domain - Search domain
    * @returns Number of matching records
+   * @see atlas:base/search-count-basic
    */
   async searchCount(
     model: string,

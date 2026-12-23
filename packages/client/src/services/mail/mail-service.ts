@@ -17,9 +17,8 @@ import type { PostMessageOptions } from './types';
  *
  * Access via `client.mail` — never instantiate directly.
  *
- * Two methods, two intents:
- * - `postInternalNote()` → staff-only note (invisible to portal/public)
- * - `postOpenMessage()`  → public message visible to ALL followers
+ * Both methods request HTML handling. Odoo 18 can sanitize or escape the body.
+ * @see atlas:mail/chatter-html-body
  */
 export class MailService {
   /** @internal */
@@ -28,9 +27,10 @@ export class MailService {
   /**
    * Post an internal note on a record's chatter.
    *
-   * Internal notes are visible ONLY to internal (staff) users.
-   * No email notification is sent. Use for internal communication
-   * that customers/portal users must not see.
+   * Send `mail.mt_note` with `is_internal: true`. On Odoo 18, an unaddressed
+   * note is hidden from portal users in the record's chatter. Subscribed internal
+   * followers can still receive notifications. For confidential notes, leave
+   * external partners out of `partnerIds`.
    *
    * @param model  - Odoo model (must inherit mail.thread)
    * @param resId  - Record ID to post on
@@ -40,6 +40,8 @@ export class MailService {
    *                 Empty body throws OdooValidationError.
    * @param options - Optional: partnerIds to @mention, attachmentIds
    * @returns Created mail.message ID
+   * @see atlas:mail/chatter-note-vs-message
+   * @see atlas:mail/chatter-follower-notifications
    */
   async postInternalNote(
     model: string,
@@ -53,9 +55,8 @@ export class MailService {
   /**
    * Post an open (public) message on a record's chatter.
    *
-   * Open messages are visible to ALL followers — including portal users
-   * and external partners. Email notifications ARE sent to followers.
-   * Use for customer-facing communication and public status updates.
+   * Use `mail.mt_comment` with `is_internal: false`. Portal visibility depends on
+   * record access. Follower notifications depend on subtype subscriptions.
    *
    * @param model  - Odoo model (must inherit mail.thread)
    * @param resId  - Record ID to post on
@@ -65,6 +66,8 @@ export class MailService {
    *                 Empty body throws OdooValidationError.
    * @param options - Optional: partnerIds to @mention, attachmentIds
    * @returns Created mail.message ID
+   * @see atlas:mail/chatter-note-vs-message
+   * @see atlas:mail/chatter-follower-notifications
    */
   async postOpenMessage(
     model: string,

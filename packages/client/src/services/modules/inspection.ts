@@ -475,6 +475,8 @@ class ModuleInspector {
  * Filesystem addon sources, catalog freshness and Python/system prerequisites
  * cannot be established here. Auth, network, safety and unexpected RPC errors
  * propagate unchanged; observable metadata restrictions retain their causes.
+ * @see atlas:base/introspect-fields-get
+ * @see atlas:base/search-domain-basic
  */
 export async function inspectModulePrerequisites(
   client: ModuleInspectionClient,

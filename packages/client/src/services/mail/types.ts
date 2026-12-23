@@ -7,18 +7,19 @@
  */
 export interface PostMessageOptions {
   /**
-   * Partner IDs to @mention. Mentioned partners receive a notification.
+   * Explicit recipients are subject to Odoo's recipient filters.
    * These are res.partner IDs (not res.users IDs).
    *
    * To find a user's partner ID:
    *   const [user] = await client.read('res.users', userId, ['partner_id']);
    *   const partnerId = user.partner_id[0];
+   * @see atlas:mail/chatter-follower-notifications
    */
   partnerIds?: number[];
 
   /**
    * Pre-created ir.attachment IDs to attach to the message.
-   * Attachments must be created first via client.create('ir.attachment', {...}).
+   * @see atlas:mail/chatter-attachments
    */
   attachmentIds?: number[];
 }

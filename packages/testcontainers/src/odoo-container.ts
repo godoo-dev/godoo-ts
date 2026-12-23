@@ -32,7 +32,7 @@ import {
   replaceFilestore,
   restoreDatabase,
 } from './checkpoint-docker.js';
-import { postgresImage } from './postgres-image.js';
+import { POSTGRES_COMMAND, postgresHealthCheck, postgresImage } from './postgres-image.js';
 import {
   createSnapshotCache,
   ensureSnapshotDir,
@@ -334,12 +334,8 @@ export class OdooTestContainer {
           .withPassword(pgPassword)
           .withNetwork(network)
           .withNetworkAliases('db')
-          .withHealthCheck({
-            test: ['CMD', 'pg_isready', '-U', pgUser, '-d', this.options.database],
-            interval: 1000,
-            timeout: 3000,
-            retries: 30,
-          })
+          .withCommand(POSTGRES_COMMAND)
+          .withHealthCheck(postgresHealthCheck(pgUser, this.options.database))
           .withBindMounts(snapshotBindMount(snapshot))
           .start();
 

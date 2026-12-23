@@ -28,7 +28,8 @@ const log = debug('odoo-client:accounting');
 
 /**
  * Odoo many2one wire value: `[id, display_name]` when present, `false` when
- * the FK is empty. Single-numeric ids appear on `name_search` results.
+ * the FK is empty. The helper also accepts a numeric ID.
+ * @see atlas:base/field-types-many2one-asymmetry
  */
 export type Many2OneValue = [number, string] | number | false | null | undefined;
 

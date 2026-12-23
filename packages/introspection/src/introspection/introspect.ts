@@ -28,6 +28,7 @@ import type { IntrospectionOptions, ModelMetadata, OdooField, OdooModel } from '
  *   - one2many, many2many: Arrays of IDs (number[])
  * - Selection: string (could be narrowed to union of literals in codegen)
  *
+ * @see atlas:base/field-types-many2one-asymmetry
  * @see https://github.com/odoo/odoo/blob/17.0/odoo/fields.py for field type definitions
  */
 export function mapOdooFieldTypeToTypeScript(odooType: string): string {

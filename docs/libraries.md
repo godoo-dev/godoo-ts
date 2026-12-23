@@ -30,75 +30,39 @@ they do not establish customer-instance or business acceptance.
 
 ## Chatter body formats
 
-The canonical working checkout has uncommitted TS mail changes exposing
-`bodyIsHtml`, defaulting to true to preserve HTML callers; explicit false requests
-literal text through Odoo's native escaping. This is pending source work, absent
-from this migration's clean committed baseline, and is not a publication claim.
-Python uses `body_is_html`; matching option names are not a parity requirement.
-Client helpers do not interpret Markdown; callers own conversion.
+`postInternalNote` and `postOpenMessage` always send `body_is_html: true`.
+They trim the body, reject blank input and wrap text that does not start with
+`<` in a paragraph. They do not escape the input or convert Markdown.
 
-The [operational MCP](https://github.com/godoo-dev/godoo-mcp-server) owns
-`body_format="md"|"html"|"txt"` on `mail_log_note` and `mail_post_message`, with
-Markdown as its target default. Its working-source account reports conversion to
-basic Odoo-compatible HTML, escaped literal text and preservation of explicit HTML
-mention attributes. Odoo still sanitizes stored HTML. Formatting changes neither
-recipients nor retry authority after an uncertain write.
+The proposed `bodyIsHtml` option would default to `true` for compatibility.
+Setting it to `false` would request literal text. The current client has no
+such option.
 
-The retained 27 October account reports local source/package checks and disposable
-Odoo18 readback for MCP formatting, legacy HTML and mention attributes, including
-Odoo's internal-user permission and sanitization limits. This migration has not
-rerun those checks and establishes no publication, deployment or email delivery.
-No legacy post-then-write fallback is planned; Odoo18 remains the baseline.
+<!-- atlas: mail/chatter-html-body -->
 
-## Stateman prerequisites
+On Odoo 18, HTML handling depends on the caller. For an internal user, Odoo
+can keep safe markup while stripping event handlers. A portal user's markup
+can appear as escaped text even with the HTML flag set.
 
-The TS Stateman delivery uses existing client CRUD/raw `call`, structured errors
-and per-client safety guards. Keep ownership/adoption and resource ordering in
-Stateman. Add generic capabilities to the client when they are reusable:
+For `body_format` on `mail_log_note` and `mail_post_message`, see
+[godoo-mcp-server's chatter body formats](https://github.com/godoo-dev/godoo-mcp-server/blob/main/docs/api.md#chatter-body-format).
 
-- Expose read-only server-version/capability discovery. The current session shape
-  contains UID/session/database, so session authentication alone is not a version
-  check. Keep the implementation at the transport/client boundary.
-- Expose addon dependency metadata and transitive prerequisite inspection from the
-  target Odoo instance, including unavailable/uninstallable/transitional states.
-  Read-only inspection must not call module-list refresh/install methods. Report
-  access denial separately from a missing module; remote APIs cannot install addon
-  source or third-party system/Python dependencies that are absent on the server.
-- Make module install/upgrade/uninstall results enforce their documented
-  postconditions. Surface refusal, incomplete states and RPC failures; keep lock
-  retries bounded and specific. Odoo resolves its addon installation dependencies.
-- Retain safety-error propagation and context/relational-command pass-through.
-  Generic XML-ID read helpers can be factored out when needed; raw CRUD already
-  supports `ir.model.data`. Adoption and ownership policies stay in Stateman.
+## Module prerequisites and lifecycle
 
-The local TS client now exposes `getServerInfo()`,
-`modules.inspectPrerequisites(names, { context })` and the structural-client
-`inspectModulePrerequisites` function; see the
-[client API guide](../packages/client/README.md). Inspection uses
-`fields_get`/`search_read`, keeps readable addon state when dependency access is
-denied, and reports incomplete closure explicitly. Verification must establish
-these contracts on Odoo 18. Remote inspection does not establish catalog freshness,
-unfiltered visibility, addon source availability or external prerequisites.
+<!-- atlas: reference/version-detection -->
 
-Stateman consumes the structural inspector and validates required models/fields
-against fresh metadata. The local client also hardens explicit install/upgrade:
-complete installed closure and stable identities are verified, classified cron-lock
-retries are bounded, and refusal/deferred responses fail. `catalogRevision` changes
-before dispatch so callers invalidate schema even after ambiguous failure. This
-work does not harden uninstall. These client contracts are included in
-[`@godoo-dev/client@0.7.0`](https://github.com/godoo-dev/godoo-ts/releases/tag/%40godoo-dev/client%400.7.0),
-published and verified through a fresh npm installation on 25 October 2026.
-Odoo owns dependency installation and internal upgrade effects; remote facts do
-not prove addon source
-or external prerequisite availability.
+Use `getServerInfo()` to read the server version before authentication.
+Use `modules.inspectPrerequisites(names, { context })` or the standalone
+`inspectModulePrerequisites` to inspect addon dependencies without refreshing
+the catalog. If dependency access is denied, the client retains readable
+module states and reports incomplete results. Inspection cannot establish
+catalog freshness, addon source availability or external prerequisites.
 
-The local client also recognizes Odoo 18's exact `/odoo` self-redirect after
-explicit module install/upgrade, retaining installed
-closure, identity and refusal checks. Pinned upstream source, offline regressions
-and the consumer's guarded install/upgrade on disposable Odoo 18 verified the
-replacement artifacts on 23 October 2026. This narrow contract does not certify
-other Odoo 18 behavior. The portfolio target also makes Odoo 18 Stateman's default;
-broader acceptance and any later-version qualification remain separate evidence.
+Explicit installs and upgrades check module identities and the installed
+state of the full dependency chain. Compare `catalogRevision` after each
+attempt, including failures, to decide when to invalidate cached metadata.
+See [Module Management](../packages/client/README.md#module-management) for
+accepted responses, retry limits and the separate uninstall contract.
 
 ## Introspection
 

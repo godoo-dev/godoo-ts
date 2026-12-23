@@ -146,8 +146,9 @@ removing existing test setup capabilities.
 
 `release.yml` accepts an optional full `candidate_sha` on manual dispatch. When supplied, eligibility requires that the dispatched main commit matches it before qualification and publication.
 
-Main is the sole long-lived integration and release branch. Use temporary feature
-branches and target pull requests at `main`.
+Main is the sole long-lived integration and release branch. Changes arrive on it
+as commits published from the development hub. A pull request opened here is
+closed automatically.
 
 CI runs on changes targeting/pushed to `main` and manual validation. A newer
 push to a pull request cancels that pull request's earlier run; runs on `main`,

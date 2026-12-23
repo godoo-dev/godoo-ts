@@ -1,5 +1,13 @@
 # @godoo-dev/testcontainers
 
+## 1.1.2
+
+### Patch Changes
+
+- [`dea1009`](https://github.com/godoo-dev/godoo-ts/commit/dea10098b52db69ee9dd0b5a7eb8d5cf5d6aff96) Thanks [@marcfargas](https://github.com/marcfargas)! - Start the disposable Postgres with `fsync`, `synchronous_commit` and `full_page_writes` off, so cold starts survive slow disks. Report it ready only once it accepts TCP connections, not while the image is still initialising it.
+- Updated dependencies []:
+  - @godoo-dev/client@0.11.0
+
 ## 1.1.1
 
 ### Patch Changes

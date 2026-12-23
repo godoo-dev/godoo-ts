@@ -307,7 +307,7 @@ async function interpretResponse<T>(
     return { kind: 'fail', error: categorizeError(data.error) };
   }
 
-  return { kind: 'ok', value: data.result as T };
+  return { kind: 'ok', value: (data.result ?? null) as T };
 }
 
 /**

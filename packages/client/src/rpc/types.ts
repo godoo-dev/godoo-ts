@@ -36,6 +36,7 @@ export interface JsonRpcRequest {
 
 export interface JsonRpcResponse<T = unknown> {
   jsonrpc: '2.0';
+  /** Odoo omits this key when the called method returns `None`. */
   result?: T;
   error?: {
     code: number;

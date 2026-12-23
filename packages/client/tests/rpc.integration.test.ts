@@ -121,6 +121,17 @@ describe('OdooClient RPC Integration', () => {
       }
     });
 
+    it('returns null when the method returns None', async () => {
+      const model = 'res.partner.category';
+      const id = await client.create(model, { name: 'Godoo client archive tag' });
+      try {
+        expect(await client.call(model, 'action_archive', [[id]])).toBeNull();
+        expect(await client.read(model, [id], ['active'])).toMatchObject([{ id, active: false }]);
+      } finally {
+        await client.unlink(model, [id]);
+      }
+    });
+
     it('should search for records', async () => {
       const ids = await client.search('res.partner', [['is_company', '=', true]]);
 

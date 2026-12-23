@@ -22,7 +22,9 @@ describe.each(['direct', 'bearer'] as const)('%s write response provenance', (ki
     [],
     false,
     {},
-    { jsonrpc: '2.0', id: 1 },
+    { jsonrpc: '2.0' },
+    { jsonrpc: '2.0', id: 99 },
+    { jsonrpc: '1.0', id: 1 },
     { result: true },
     { error: { code: 200, message: 'Rejected' } },
     { jsonrpc: '2.0', id: 99, result: true },
@@ -71,4 +73,10 @@ describe.each(['direct', 'bearer'] as const)('%s write response provenance', (ki
       await expect(call()).resolves.toEqual(result);
     },
   );
+  it('returns null without retrying when Odoo omits the result', async () => {
+    const fetch = vi.fn(async () => Response.json({ jsonrpc: '2.0', id: 1 }));
+    vi.stubGlobal('fetch', fetch);
+    await expect(call()).resolves.toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
 });

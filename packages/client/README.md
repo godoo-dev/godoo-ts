@@ -469,7 +469,9 @@ default `4`). `acknowledged` means the server returned exactly `true`.
 covers network/timeout/protocol errors, unexpected results and unclassified
 exceptions. Failed/unknown receipts retain the original thrown value (or
 unexpected result) in `error`. Both transports expose malformed RPC envelopes
-as `OdooProtocolError`, including missing results and mismatched response IDs.
+as `OdooProtocolError`, including mismatched response IDs. Odoo omits `result`
+when a method returns `None`; both transports return `null` for it, which a
+properties write reports as `unknown`.
 The properties layer does not retry writes; an unknown receipt is not a safe
 retry signal.
 

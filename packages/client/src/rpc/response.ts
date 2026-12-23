@@ -26,7 +26,5 @@ export function validateRpcResponse<T>(
     ) {
       throw new OdooProtocolError('Invalid RPC response: malformed error envelope');
     }
-  } else if (!Object.hasOwn(data, 'result') || data.result === undefined) {
-    throw new OdooProtocolError('Invalid RPC response: missing result field');
   }
 }

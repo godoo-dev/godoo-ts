@@ -166,7 +166,7 @@ export class JsonRpcTransport {
         throw this.categorizeError(data.error);
       }
 
-      return data.result as T;
+      return (data.result ?? null) as T;
     } catch (error) {
       if (error instanceof OdooRpcError || error instanceof OdooNetworkError) {
         throw error;

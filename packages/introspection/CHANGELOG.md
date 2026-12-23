@@ -1,5 +1,12 @@
 # @godoo-dev/introspection
 
+## 0.4.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @godoo-dev/client@0.11.1
+
 ## 0.4.0
 
 ### Minor Changes

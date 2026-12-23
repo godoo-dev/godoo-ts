@@ -1,5 +1,11 @@
 # @godoo-dev/client
 
+## 0.11.1
+
+### Patch Changes
+
+- Clarify chatter formatting, module operations and Odoo behavior in the README and doc comments. No behavior changes.
+
 ## 0.11.0
 
 ### Minor Changes

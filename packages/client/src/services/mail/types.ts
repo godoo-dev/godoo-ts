@@ -14,6 +14,7 @@ export interface PostMessageOptions {
    *   const [user] = await client.read('res.users', userId, ['partner_id']);
    *   const partnerId = user.partner_id[0];
    * @see atlas:mail/chatter-follower-notifications
+   * @see atlas:mail/chatter-note-explicit-recipients
    */
   partnerIds?: number[];
 

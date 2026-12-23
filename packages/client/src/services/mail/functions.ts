@@ -32,8 +32,11 @@ export function ensureHtmlBody(body: string): string {
 
 /**
  * Request HTML handling for both subtypes. On Odoo 18 the server can strip
- * unsafe attributes or escape the body depending on the caller.
+ * unsafe attributes or escape the body depending on the caller. An internal
+ * user's mention links keep `class="o_mail_redirect"` and `data-oe-model` and
+ * `data-oe-id` attributes.
  * @see atlas:mail/chatter-html-body
+ * @see atlas:mail/chatter-mention-attributes
  */
 async function callMessagePost(
   client: ServiceClient,
@@ -61,6 +64,7 @@ async function callMessagePost(
     kwargs.attachment_ids = options.attachmentIds;
   }
 
+  // atlas: mail/message-post-return-and-defaults
   // message_post return type varies by Odoo version:
   //   Odoo 17/18 → integer    (the new message ID)
   //   Odoo 19    → [integer]  (single-element array wrapping the ID)
@@ -106,6 +110,7 @@ async function callMessagePost(
  * @returns Created mail.message ID
  * @see atlas:mail/chatter-note-vs-message
  * @see atlas:mail/chatter-follower-notifications
+ * @see atlas:mail/chatter-note-explicit-recipients
  */
 export async function postInternalNote(
   client: ServiceClient,

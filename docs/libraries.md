@@ -44,6 +44,13 @@ On Odoo 18, HTML handling depends on the caller. For an internal user, Odoo
 can keep safe markup while stripping event handlers. A portal user's markup
 can appear as escaped text even with the HTML flag set.
 
+<!-- atlas: mail/chatter-mention-attributes -->
+
+A mention link in an internal user's HTML post keeps `href`,
+`class="o_mail_redirect"`, `data-oe-model`, `data-oe-id`, `target` and
+`data-oe-protected`. Odoo 18 removes `contenteditable` and data attributes it
+does not list.
+
 For `body_format` on `mail_log_note` and `mail_post_message`, see
 [godoo-mcp-server's chatter body formats](https://github.com/godoo-dev/godoo-mcp-server/blob/main/docs/api.md#chatter-body-format).
 

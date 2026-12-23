@@ -196,8 +196,11 @@ IDs, permissions and constraints.
 
 ### Mail (Chatter)
 
+<!-- atlas: mail/chatter-note-explicit-recipients -->
+
 ```typescript
-// Internal note (visible only to internal users)
+// Internal note. On Odoo 18, external partners named in partnerIds are still
+// emailed its text.
 await client.mail.postInternalNote('res.partner', partnerId, {
   body: '<p>Customer called about invoice</p>',
 });

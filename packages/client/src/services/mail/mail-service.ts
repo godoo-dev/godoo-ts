@@ -42,6 +42,7 @@ export class MailService {
    * @returns Created mail.message ID
    * @see atlas:mail/chatter-note-vs-message
    * @see atlas:mail/chatter-follower-notifications
+   * @see atlas:mail/chatter-note-explicit-recipients
    */
   async postInternalNote(
     model: string,

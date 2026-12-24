@@ -1,5 +1,11 @@
 # @godoo-dev/client
 
+## 0.11.2
+
+### Patch Changes
+
+- [`a3a5db1`](https://github.com/godoo-dev/godoo-ts/commit/a3a5db17324475e27f926425ff5e3cdf945336f2) Thanks [@marcfargas](https://github.com/marcfargas)! - Return `null` when Odoo omits the JSON-RPC `result` because the called method returned `None`. The client used to throw `OdooProtocolError` although the call had succeeded. Error responses and malformed envelopes still throw.
+
 ## 0.11.1
 
 ### Patch Changes

@@ -318,6 +318,7 @@ async function interpretResponse<T>(
  * categorizer changes, this one MUST change too.
  *
  * @see {@link JsonRpcTransport#categorizeError} in src/rpc/transport.ts
+ * @see atlas:base/rpc-error-data-keys
  */
 function categorizeError(error: { code?: number; message?: string; data?: unknown }): OdooRpcError {
   const errorData =

@@ -17,6 +17,17 @@ export function run(command, args = [], options = {}) {
 export function output(command, args = [], options = {}) {
   return run(command, args, { stdio: 'pipe', encoding: 'utf8', ...options }).trim();
 }
+/** pnpm settings for the packed-package consumer. */
+export function consumerWorkspace(manifest) {
+  return {
+    overrides: Object.fromEntries(
+      manifest.packages.map((p) => [p.name, `file:tarballs/${p.file}`]),
+    ),
+    // pnpm age-checks the file: tarballs against the same versions on npm, so a
+    // publish would fail this install for 24h. Third-party packages keep the cooldown.
+    minimumReleaseAgeExclude: ['@godoo-dev/*'],
+  };
+}
 export function outside(path) {
   const target = resolve(path);
   const rel = relative(realpathSync(root), target);

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import {
+  consumerWorkspace,
   packages,
   require18Proof,
   requireMainCandidate,
@@ -42,6 +43,15 @@ test('required caller admits all success and rejects failed/skipped/cancelled/mi
     env: { ...process.env, RESULTS: JSON.stringify(allSuccess), QUALIFY19: 'false' },
   });
   assert.equal(child.status, 0);
+});
+test('package consumer exempts only @godoo-dev from the release-age cooldown', () => {
+  const settings = consumerWorkspace({
+    packages: [{ name: '@godoo-dev/client', file: 'godoo-dev-client-1.0.0.tgz' }],
+  });
+  assert.deepEqual(settings, {
+    overrides: { '@godoo-dev/client': 'file:tarballs/godoo-dev-client-1.0.0.tgz' },
+    minimumReleaseAgeExclude: ['@godoo-dev/*'],
+  });
 });
 test('required consumes requested19 and permits its skip only when unrequested', () => {
   for (const requested of ['true', 'false']) {

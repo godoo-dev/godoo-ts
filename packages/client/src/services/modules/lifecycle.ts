@@ -96,6 +96,9 @@ function requireIdentities(
  * Recognize completion metadata without executing returned actions. Treat a
  * module-operation wizard as pending even when every module reports installed.
  * Reject unknown responses.
+ *
+ * @see atlas:base/modules-immediate-operation-results
+ * @see atlas:base/modules-next-action-from-todo
  */
 function isCompletionResponse(response: unknown): boolean {
   if (!response || typeof response !== 'object' || Array.isArray(response)) return false;

@@ -181,9 +181,10 @@ export class JsonRpcTransport {
   /**
    * Categorize an Odoo RPC error into a specific error type.
    *
-   * Checks exception_type first (more structured, Odoo 17+),
-   * then falls back to data.name (Python exception class name).
+   * Checks data.exception_type when present, then data.name (Python exception
+   * class name). Odoo 18 sends no exception_type, so data.name classifies there.
    *
+   * @see atlas:base/rpc-error-data-keys
    * @see https://github.com/odoo/odoo/blob/17.0/odoo/exceptions.py
    */
   private categorizeError(error: {

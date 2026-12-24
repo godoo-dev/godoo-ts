@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
+  consumerWorkspace,
   output,
   outside,
   readJson,
@@ -45,11 +46,7 @@ try {
     dependencies,
     devDependencies: { typescript: toolchain.typescript, '@types/node': toolchain['@types/node'] },
   });
-  writeJson(join(consumer, 'pnpm-workspace.yaml'), {
-    overrides: Object.fromEntries(
-      manifest.packages.map((p) => [p.name, `file:tarballs/${p.file}`]),
-    ),
-  });
+  writeJson(join(consumer, 'pnpm-workspace.yaml'), consumerWorkspace(manifest));
   const lock = resolve(dir, 'consumer-lock.yaml');
   if (existsSync(lock)) cpSync(lock, join(consumer, 'pnpm-lock.yaml'));
   else {

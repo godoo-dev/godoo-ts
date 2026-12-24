@@ -201,14 +201,14 @@ IDs, permissions and constraints.
 ```typescript
 // Internal note. On Odoo 18, external partners named in partnerIds are still
 // emailed its text.
-await client.mail.postInternalNote('res.partner', partnerId, {
-  body: '<p>Customer called about invoice</p>',
-});
+await client.mail.postInternalNote(
+  'res.partner',
+  partnerId,
+  '<p>Customer called about invoice</p>',
+);
 
 // Public message (visible to followers including portal users)
-await client.mail.postOpenMessage('res.partner', partnerId, {
-  body: '<p>Your order has been shipped</p>',
-});
+await client.mail.postOpenMessage('res.partner', partnerId, '<p>Your order has been shipped</p>');
 ```
 
 ### Record URLs

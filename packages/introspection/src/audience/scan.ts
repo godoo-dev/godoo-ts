@@ -115,6 +115,7 @@ export async function scanFieldAudience(
   if (modules.some((module) => module.name === 'project')) {
     const fields = await scan.fields(task);
     // In Odoo 18 ir.model.inherited_model_ids only describes delegated inheritance.
+    // atlas: base/model-inheritance-metadata
     if (fields.access_url?.type !== 'char' || fields.access_token?.type !== 'char')
       throw new Error('Task portal mixin fields are unavailable');
     await scanTask(scan);

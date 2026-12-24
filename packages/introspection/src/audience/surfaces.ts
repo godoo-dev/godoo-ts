@@ -96,6 +96,7 @@ async function scanTracking(scan: AudienceScan) {
   const tracked = await scan.client.searchRead<{ model: string; name: string }>(
     'ir.model.fields',
     [
+      // atlas: base/model-inheritance-metadata
       ['model_id.is_mail_thread', '=', true],
       ['tracking', '!=', false],
       ['tracking', '!=', 0],

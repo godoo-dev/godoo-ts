@@ -86,6 +86,7 @@ export class JsonRpcTransport {
    * Stores session info (uid, db) for future requests
    *
    * @see https://www.odoo.com/documentation/17.0/developer/howtos/web_services.html#json-rpc-library
+   * @see atlas:base/session-authenticate-replies
    */
   async authenticate(username: string, password: string): Promise<OdooSessionInfo> {
     log(`authenticate ${username}@${this.db}`);

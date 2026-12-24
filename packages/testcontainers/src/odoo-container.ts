@@ -202,6 +202,8 @@ function odooStartCommand(database: string, snapshotHit: boolean): string[] {
  * for several more seconds. Polling authenticate — the same endpoint
  * that clients will use immediately after startup — ensures the server
  * is truly ready before we hand it to the test.
+ *
+ * @see atlas:base/session-authenticate-replies
  */
 async function waitForOdooReady(
   url: string,
@@ -224,8 +226,8 @@ async function waitForOdooReady(
       });
 
       if (response.ok) {
-        // Odoo returns HTTP 200 even before the DB exists, with uid=false.
-        // Only proceed when uid is a positive integer (auth succeeded).
+        // Odoo 18 answers a failed login with HTTP 200 too, with an error and
+        // no result. Only proceed when the reply carries a uid (auth succeeded).
         const data = (await response.json()) as { result?: { uid?: number | false } };
         if (data.result?.uid) {
           console.log(`✅ Odoo session handler ready (attempt ${i + 1})`);
@@ -389,6 +391,7 @@ export class OdooTestContainer {
           // /web/health fires as soon as the HTTP listener binds (before
           // the ORM is ready). waitForOdooReady() then probes
           // /web/session/authenticate until auth succeeds.
+          // atlas: base/session-authenticate-replies
           Wait.forHttp('/web/health', 8069)
             .forStatusCode(200)
             .withStartupTimeout(this.options.startupTimeout),

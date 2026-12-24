@@ -8,6 +8,7 @@
  *
  * Requires the `hr_timesheet` module to be installed.
  *
+ * @see atlas:modules/timesheets-zero-hour-line
  * @see https://github.com/odoo/odoo/blob/17.0/addons/hr_timesheet/models/account_analytic_line.py
  */
 
@@ -90,11 +91,12 @@ export class TimesheetsService {
    * @param employeeId - Employee ID (omit for current user's employee)
    * @returns Array of entries with running timers (usually 0 or 1)
    *
+   * @see atlas:modules/timesheets-zero-hour-line
    * @example
    * ```typescript
    * const running = await client.timesheets.getRunningTimers();
    * if (running.length > 0) {
-   *   console.log(`Timer running since ${running[0].timer_start}`);
+   *   console.log(`Timer running since ${running[0].create_date}`);
    * }
    * ```
    */

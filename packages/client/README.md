@@ -181,6 +181,8 @@ the relationship and can cascade. `clear` removes all links and `set` replaces
 them with `ids`. Nested values accept the same syntax. The client treats
 the whole save as WRITE, including deletes.
 
+<!-- atlas: base/fields-get-omits-restricted-fields -->
+
 Schema uses the caller’s `fields_get`. Basic detail requests type, relation,
 required, readonly and selection metadata. Full adds labels and help.
 Depth 0 (default) describes only the model. Depth 1 or 2 adds nested `fields`

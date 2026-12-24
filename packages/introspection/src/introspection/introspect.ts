@@ -304,9 +304,13 @@ export class Introspector {
   /**
    * Get field-level attributes from fields_get() RPC.
    *
-   * This provides metadata not available from ir.model.fields, such as
-   * sanitize settings for HTML fields and translate flags.
+   * Reads sanitize and strip settings of HTML fields, and translate flags, for
+   * the fields the caller may access. ir.model.fields stores these settings too,
+   * but ordinary internal users cannot read it. Odoo 18 fields_get() does not
+   * report sanitize_form.
    *
+   * @see atlas:base/fields-get-omits-restricted-fields
+   * @see atlas:base/html-sanitizer-removed-markup
    * @param modelName - Technical model name (e.g., 'mail.template')
    * @returns Map of field name to extracted attributes (sanitize*, strip_*, translate)
    */

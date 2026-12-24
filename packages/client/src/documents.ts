@@ -95,6 +95,7 @@ function fieldReader(client: Client, context?: Values, detail = 'basic') {
 /**
  * Inspect the caller's fields. Depth counts relation hops (default 0, maximum 2).
  * Full detail adds labels and help to the basic schema.
+ * @see atlas:base/fields-get-omits-restricted-fields
  */
 export async function documentSchema(
   client: Client,

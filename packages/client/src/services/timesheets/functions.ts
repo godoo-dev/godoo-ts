@@ -11,6 +11,7 @@
  *
  * We use create_date to compute elapsed time when stopping a timer.
  *
+ * @see atlas:modules/timesheets-zero-hour-line
  * @see https://github.com/odoo/odoo/blob/17.0/addons/hr_timesheet/models/account_analytic_line.py
  * @see https://github.com/OCA/project/tree/17.0/project_timesheet_time_control
  */
@@ -63,6 +64,7 @@ function today(): string {
  * @param options - Timer options (description, projectId, optional taskId/employeeId)
  * @returns The created timesheet entry (unit_amount = 0)
  *
+ * @see atlas:modules/timesheets-zero-hour-line
  * @throws OdooValidationError if description or projectId missing
  */
 export async function startTimer(
@@ -181,6 +183,7 @@ export async function stopTimer(
  *
  * Running timers are timesheet entries with unit_amount = 0.
  *
+ * @see atlas:modules/timesheets-zero-hour-line
  * @param client     - Authenticated ServiceClient
  * @param employeeId - Employee ID (omit for current user's employee)
  * @returns Array of timesheet entries with unit_amount = 0

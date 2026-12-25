@@ -365,6 +365,96 @@ describe('Accounting service integration', () => {
     });
   });
 
+  // ── Days-to-pay settlement date ─────────────────────────────────
+
+  describe('calculateDaysToPay settlement date', () => {
+    const invoice = async (partnerId: number, date: string, amount: number, extra = {}) => {
+      const id = await client.create('account.move', {
+        move_type: 'out_invoice',
+        partner_id: partnerId,
+        invoice_date: date,
+        invoice_date_due: date,
+        invoice_line_ids: [
+          [0, 0, { name: 'Service', quantity: 1, price_unit: amount, tax_ids: [[6, 0, []]] }],
+        ],
+        ...extra,
+      });
+      await client.call('account.move', 'action_post', [[id]]);
+      return id;
+    };
+    const pay = async (invoices: number[], date: string, extra = {}) => {
+      const context = { active_model: 'account.move', active_ids: invoices };
+      const wizardId = await client.create(
+        'account.payment.register',
+        { payment_date: date, group_payment: true, ...extra },
+        context,
+      );
+      await client.call('account.payment.register', 'action_create_payments', [[wizardId]], {
+        context,
+      });
+    };
+    const partner = () =>
+      client.create('res.partner', { name: `__test_days_to_pay_${Date.now()}` });
+
+    it('should ignore a later invoice settled by the same payment', async () => {
+      const partnerId = await partner();
+      const early = await invoice(partnerId, '2026-01-01', 100);
+      const late = await invoice(partnerId, '2026-02-10', 50);
+      await pay([early, late], '2026-01-20');
+
+      const result = await calculateDaysToPay(client, early);
+      expect(result).toMatchObject({ paymentDate: '2026-01-20', days: 19 });
+      expect(result?.reconcileId).toBeGreaterThan(0);
+    });
+
+    it('should handle a paid invoice without a full reconcile', async () => {
+      const partnerId = await partner();
+      // Odoo allocates a payment by due date, so the first invoice is paid in full.
+      const paid = await invoice(partnerId, '2026-01-01', 100);
+      const partial = await invoice(partnerId, '2026-01-02', 50);
+      await pay([paid, partial], '2026-01-20', { amount: 120 });
+
+      expect(await calculateDaysToPay(client, paid)).toMatchObject({
+        paymentDate: '2026-01-20',
+        days: 19,
+        reconcileId: null,
+      });
+      expect(await calculateDaysToPay(client, partial)).toBeNull();
+    });
+
+    it('should handle a vendor bill', async () => {
+      const bill = await invoice(await partner(), '2026-01-01', 100, {
+        move_type: 'in_invoice',
+        date: '2026-01-05',
+      });
+      await pay([bill], '2026-01-20');
+
+      expect(await calculateDaysToPay(client, bill)).toMatchObject({
+        invoiceDate: '2026-01-01',
+        paymentDate: '2026-01-20',
+        days: 19,
+      });
+    });
+
+    it('should ignore the exchange-difference entry', async () => {
+      const currencyId = await client.create('res.currency', {
+        // No ISO currency code starts with a digit.
+        name: `9${Date.now().toString(36).slice(-2).toUpperCase()}`,
+        symbol: '¤',
+      });
+      for (const [name, rate] of [
+        ['2026-01-01', 1],
+        ['2026-01-15', 2],
+      ]) {
+        await client.create('res.currency.rate', { currency_id: currencyId, name, rate });
+      }
+      const id = await invoice(await partner(), '2026-01-01', 100, { currency_id: currencyId });
+      await pay([id], '2026-01-20', { currency_id: currencyId });
+
+      expect(await calculateDaysToPay(client, id)).toMatchObject({ paymentDate: '2026-01-20' });
+    });
+  });
+
   // ── Partner Resolution from Move ────────────────────────────────
 
   describe('resolvePartnerFromMove', () => {

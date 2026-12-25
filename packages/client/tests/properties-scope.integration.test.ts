@@ -13,7 +13,7 @@ import {
 } from '../src/index.js';
 
 // Each case owns its records; the existing global setup owns the disposable database.
-describe('Parent-scoped properties over real Odoo18 RPC', () => {
+describe('Parent-scoped properties over real Odoo RPC', () => {
   let client: OdooClient;
   let projectId: number;
   let otherProjectId: number;
@@ -23,6 +23,9 @@ describe('Parent-scoped properties over real Odoo18 RPC', () => {
   let definitions: PropertiesDefinition;
   let manager: ModuleManager;
   let installedProject = false;
+  // Odoo 18 returns false for empty values; Odoo 19 keeps written '' and [], except
+  // that tags created as [] come back as false.
+  let keepsEmptyValues: boolean;
 
   beforeAll(async () => {
     client = new OdooClient({
@@ -32,6 +35,7 @@ describe('Parent-scoped properties over real Odoo18 RPC', () => {
       password: process.env.ODOO_DB_PASSWORD || 'admin',
     });
     await client.authenticate();
+    keepsEmptyValues = ((await client.getServerInfo())?.major ?? 0) >= 19;
     manager = new ModuleManager(client);
     if (!(await manager.isModuleInstalled('project'))) {
       await manager.installModule('project');
@@ -237,7 +241,7 @@ describe('Parent-scoped properties over real Odoo18 RPC', () => {
       priority: null,
       effort: null,
       reviewer: null,
-      watchers: null,
+      watchers: keepsEmptyValues ? [] : null,
       labels: null,
       active: false,
       note: null,
@@ -340,8 +344,8 @@ describe('Parent-scoped properties over real Odoo18 RPC', () => {
     const [first, second] = await tasks.read(ids);
     expect(first?.properties.priority).toBe('low');
     expect(first?.properties.effort).toBe(0);
-    // Odoo normalizes empty character values to false; the binding exposes null.
-    expect(first?.properties.note).toBeNull();
+    // The binding exposes false as null.
+    expect(first?.properties.note).toBe(keepsEmptyValues ? '' : null);
     expect(second?.properties.effort).toBe(0);
     for (let index = 0; index < 2; index++) {
       const values = propertiesToWriteFormat(await raw(id(index)));
@@ -368,8 +372,8 @@ describe('Parent-scoped properties over real Odoo18 RPC', () => {
       priority: null,
       effort: 0,
       reviewer: null,
-      watchers: null,
-      labels: null,
+      watchers: keepsEmptyValues ? [] : null,
+      labels: keepsEmptyValues ? [] : null,
       active: false,
       note: null,
       due: null,

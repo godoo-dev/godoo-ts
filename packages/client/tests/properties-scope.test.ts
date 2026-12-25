@@ -619,6 +619,45 @@ describe('parent-scoped properties', () => {
     });
   });
 
+  it('reads and patches properties that Odoo 19 returns without a value', async () => {
+    const f = fixture();
+    const binding = (await f.scope()).bind(allDeclarations);
+    const unset = { ...f.row(1), task_properties: schema() };
+    f.read.mockResolvedValueOnce([unset] as never);
+    const [row] = await binding.read([1]);
+    expect(row?.properties).toEqual({
+      priority: null,
+      estimate: null,
+      count: null,
+      done: null,
+      text: null,
+      date: null,
+      time: null,
+      owner: null,
+      people: [],
+      tags: [],
+    });
+    expect(row?.raw).toEqual(schema());
+
+    f.read.mockResolvedValueOnce([{ id: 7, task_properties_definition: schema() }] as never);
+    f.read.mockResolvedValueOnce([unset] as never);
+    expect((await binding.patch(1, { count: 0 })).status).toBe('acknowledged');
+    expect(f.write.mock.calls[0]?.[2]).toEqual({
+      task_properties: {
+        p: false,
+        n: false,
+        i: 0,
+        b: false,
+        s: false,
+        d: false,
+        dt: false,
+        one: false,
+        many: [],
+        t: [],
+      },
+    });
+  });
+
   it.each([
     ['p', 'other'],
     ['t', ['blue']],
@@ -673,6 +712,7 @@ describe('parent-scoped properties', () => {
     await binding.patch(2, {
       priority: null,
       estimate: null,
+      count: null,
       done: null,
       text: null,
       date: null,
@@ -684,8 +724,9 @@ describe('parent-scoped properties', () => {
     expect(f.write.mock.calls[0]?.[2]).toEqual({
       task_properties: {
         p: false,
-        n: false,
-        i: 2,
+        // Numbers clear with null: Odoo 19 ignores false over a stored 0.
+        n: null,
+        i: null,
         b: false,
         s: false,
         d: false,

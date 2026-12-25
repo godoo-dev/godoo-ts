@@ -66,12 +66,17 @@ export interface ResolvedPartner {
 export interface DaysToPayResult {
   /** Invoice ID */
   invoiceId: number;
-  /** Invoice date */
+  /** Invoice date, or the accounting date of an entry that has none */
   invoiceDate: string;
-  /** Payment date (latest date in reconciliation group) */
+  /** Settlement date: the latest date among the entries matched with the invoice */
   paymentDate: string;
-  /** Number of days between invoice and payment */
+  /** Number of days between invoice and settlement; 0 when the settlement predates the invoice */
   days: number;
-  /** The full_reconcile_id used */
-  reconcileId: number;
+  /**
+   * The invoice's `full_reconcile_id`, or null when it has none. Odoo leaves it empty on a
+   * settled invoice whose payment also covers part of another, still open one. With several
+   * instalments, this is the first one found.
+   * @see atlas:modules/accounting-days-to-pay-via-full-reconcile
+   */
+  reconcileId: number | null;
 }

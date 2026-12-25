@@ -30,6 +30,8 @@ import type { AttendanceListOptions, AttendanceRecord, AttendanceStatus } from '
  *
  * All methods accept an optional employeeId. When omitted, the current
  * user's linked hr.employee record is used automatically.
+ *
+ * @see atlas:modules/attendance-one-open-per-employee
  */
 export class AttendanceService {
   /** @internal */

@@ -12,6 +12,7 @@
  * ValidationError.
  *
  * @see https://github.com/odoo/odoo/blob/17.0/addons/hr_attendance/models/hr_attendance.py
+ * @see atlas:modules/attendance-one-open-per-employee
  */
 
 import debug from 'debug';
@@ -77,6 +78,9 @@ export async function resolveEmployeeId(
  * @returns The created attendance record
  *
  * @throws OdooValidationError if employee is already clocked in
+ *
+ * @see atlas:modules/attendance-clock-in-out-lifecycle
+ * @see atlas:modules/attendance-datetimes-utc
  */
 export async function clockIn(
   client: ServiceClient,
@@ -127,6 +131,9 @@ export async function clockIn(
  * @returns The updated attendance record (with worked_hours computed)
  *
  * @throws OdooValidationError if employee is not currently clocked in
+ *
+ * @see atlas:modules/attendance-clock-in-out-lifecycle
+ * @see atlas:modules/attendance-datetimes-utc
  */
 export async function clockOut(
   client: ServiceClient,

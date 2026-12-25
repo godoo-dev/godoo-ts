@@ -350,6 +350,10 @@ After dispatch, deferred/noninstalled states, changed identities or a refused or
 malformed action response fail verification. This verifies observed state, not a
 whole-run transaction or filesystem readiness.
 
+<!-- atlas: base/modules-immediate-operation-results -->
+
+<!-- atlas: base/modules-next-action-from-todo -->
+
 The client accepts an empty dictionary, a client `reload`, a self-redirect to
 exactly `/web` or `/odoo`, or a registered configuration window with a positive
 action ID, valid destination, view mode and target, and `context.disable_log: true`.
@@ -438,7 +442,9 @@ literal declarations. Read rows expose `{ id, properties, raw }`; `raw` retains
 the server's properties array. Relation display tuples become IDs or ID arrays.
 Date and datetime values remain strings. Received `false`/`null` values become
 `null`, except boolean `false` stays `false`. Zero, empty strings and empty arrays
-are preserved when received. Unexpected unmapped options throw
+are preserved when received. Odoo 19 omits the value of a property that was never
+set: tags and many2many then read as `[]` and every other kind, including boolean,
+as `null`. Unexpected unmapped options throw
 `PropertiesBindingError` with code `unmapped-option` and
 `details: { recordId, propertyId, optionId }` so callers can inspect raw IDs.
 
@@ -449,14 +455,28 @@ resolves labels again. Deletion and recreation using an identical ID and
 compatible definition are indistinguishable. Application code must deliberately
 create a new binding when changing its contract.
 
+<!-- atlas: base/properties-empty-char-reads-false -->
+
+<!-- atlas: base/properties-unset-value-shapes -->
+
 `patch(id, changes)` returns one receipt. `patchMany(ids, sameChanges)` and
 `patchEach([{ id, changes }])` return receipts in request order. Omitted keys
 stay untouched; explicit `undefined`, unknown aliases and invalid shapes are
-rejected. `null` clears a scalar with `false`, and clears tags/many2many with
-`[]`. Tags alias arrays replace that property. Outgoing `0`, `false`, `''` and
+rejected. `null` clears an integer or float with `null`, any other scalar with
+`false`, and tags/many2many with `[]`. Tags alias arrays replace that property. Outgoing `0`, `false`, `''` and
 `[]` retain their representations in the payload. Odoo18 can collapse empty
-characters, empty arrays and unset scalar/date values to `false` when flushing;
-this API does not promise those empty representations round-trip.
+characters, empty arrays and unset scalar/date values to `false` when flushing,
+while Odoo 19 returns `''` and `[]` as written; this API does not promise those
+empty representations round-trip. A tags or many2many property cleared by a patch
+therefore reads as `null` on Odoo 18 and `[]` on Odoo 19. Tags cleared on creation
+read as `null` on both.
+
+Odoo 19 ignores a properties write when the only difference from the stored values
+is `0` against `false`. The server still returns `true`, so the receipt says
+`acknowledged`. Patches avoid this when clearing a number, but setting `0` over a
+stored `false` has no effect unless another property changes in the same write.
+A number that was never set is stored as `false` once a patch updates another
+property of the record.
 
 The whole batch validates unique positive record IDs, declarations, record
 presence, parent membership, embedded definitions and every raw value before any
@@ -496,9 +516,12 @@ const newTaskId = await tasks.create(
 const [createdTask] = await tasks.read([newTaskId]);
 ```
 
+<!-- atlas: base/properties-create-defaults-and-clearing -->
+
 `create(values, properties = {})` creates one record and returns its positive
 record ID. `values` contains ordinary Odoo fields; `properties` uses the same
-aliases, types and clearing conventions as patches. The scope supplies its parent
+aliases and types as patches. `null` clears tags/many2many with `[]` and every other
+type with `false`, because Odoo applies the default for a `null` on creation. The scope supplies its parent
 relation and context. An explicitly supplied parent must equal `parentId` as a
 numeric ID; conflicting parents and the raw scoped properties field in `values`
 are rejected. Omitted properties are left to Odoo's creation defaults.
@@ -541,12 +564,21 @@ const values = await client.properties.getCurrentWriteFormat(
 
 <!-- atlas: base/properties-safe-update-helpers -->
 
+<!-- atlas: base/properties-empty-char-reads-false -->
+
+<!-- atlas: base/properties-unset-value-shapes -->
+
 These helpers read current values, merge the patch and replace the field. They
 preserve other supported values returned by Odoo, including relational properties.
 Odoo can hide stored values whose definitions were removed, and concurrent writers
 can overwrite each other's updates. The helpers do not make the operation atomic.
-The codec retains empty inputs and numeric zero; Odoo may normalize empty or unset
-values to `false` on readback.
+The codec retains empty inputs and numeric zero; Odoo 18 may normalize empty or unset
+values to `false` on readback. Odoo 19 can return a property that was never set without
+a `value`: `getPropertyValue()` returns `undefined` for it, and
+`propertiesToWriteFormat()` returns `[]` for tags and many2many and `false` for every
+other type. Updating another property therefore stores an unset boolean as `false`.
+To clear a number with `updateSafely()`, pass `null`: Odoo 19 ignores `false` over a
+stored `0`.
 
 ## Advanced: Manual Client Construction
 

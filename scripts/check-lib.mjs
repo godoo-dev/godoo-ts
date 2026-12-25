@@ -7,6 +7,18 @@ import { fileURLToPath } from 'node:url';
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const packages = ['client', 'introspection', 'testcontainers'];
+/** Suites that can run on their own, and the package each covers. */
+export const suitePackages = {
+  client: 'client',
+  testcontainers: 'testcontainers',
+  'introspection-consumer': 'introspection',
+};
+export const suiteSelection = (suite) => (suite === null ? packages : [suitePackages[suite]]);
+/** The installed consumer runs with the full candidate or with its own suite. */
+export const coversConsumer = (suite) => suite === null || suite === 'introspection-consumer';
+/** A suite has its own proof file, so it never counts as the full candidate's proof. */
+export const odooProofFile = (major, suite) =>
+  suite === null ? `odoo${major}-proof.json` : `odoo${major}-${suite}-proof.json`;
 export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 export const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
 export const writeJson = (path, value) =>
@@ -122,17 +134,17 @@ export function requirePackageProof(dir, manifest = verifyCandidate(dir)) {
   assert.equal(proof.consumerLockSha256, sha256(readFileSync(resolve(dir, 'consumer-lock.yaml'))));
   return proof;
 }
-export function require18Proof(dir, manifest = verifyCandidate(dir)) {
+export function require18Proof(dir, manifest = verifyCandidate(dir), suite = null) {
   requirePackageProof(dir, manifest);
-  const proof = readJson(resolve(dir, 'odoo18-proof.json'));
+  const proof = readJson(resolve(dir, odooProofFile(18, suite)));
   assert.equal(proof.manifestSha256, sha256(readFileSync(resolve(dir, 'manifest.json'))));
   assert.equal(proof.sourceCommit, manifest.source.commit);
   assert.equal(proof.requestedMajor, 18);
-  assert.equal(proof.observedMajor, 18);
   assert.equal(proof.passed, true);
   assert.equal(proof.packageProofSha256, sha256(readFileSync(resolve(dir, 'package-proof.json'))));
-  assert.deepEqual(Object.keys(proof.suites).sort(), [...packages].sort());
-  for (const name of packages) {
+  const selected = suiteSelection(suite);
+  assert.deepEqual(Object.keys(proof.suites).sort(), [...selected].sort());
+  for (const name of selected) {
     const bytes = readFileSync(resolve(dir, `${name}-odoo18-tests.json`));
     assert.equal(proof.suites[name].resultSha256, sha256(bytes));
     const result = JSON.parse(bytes);
@@ -142,6 +154,8 @@ export function require18Proof(dir, manifest = verifyCandidate(dir)) {
     assert.equal(result.numFailedTests, 0);
     assert.equal(result.numPendingTests, 0);
   }
+  if (!coversConsumer(suite)) return proof;
+  assert.equal(proof.observedMajor, 18);
   const installedBytes = readFileSync(resolve(dir, 'installed-odoo18-proof.json'));
   assert.equal(proof.installedProofSha256, sha256(installedBytes));
   const installed = JSON.parse(installedBytes);

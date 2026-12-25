@@ -64,7 +64,17 @@ interface MoveLineRecord {
   credit: number;
   balance?: number;
   date: string;
+  invoice_date?: string | false;
   full_reconcile_id?: Many2OneValue;
+  reconciled?: boolean;
+  [key: string]: unknown;
+}
+
+interface PartialReconcileRecord {
+  id: number;
+  debit_move_id: Many2OneValue;
+  credit_move_id: Many2OneValue;
+  exchange_move_id: Many2OneValue;
   [key: string]: unknown;
 }
 
@@ -81,6 +91,7 @@ interface MoveLineRecord {
  * @returns Array of cash/bank accounts with their journal info
  *
  * @see https://github.com/odoo/odoo/blob/17.0/addons/account/models/account_journal.py
+ * @see atlas:modules/accounting-cash-account-discovery-via-journals
  */
 export async function discoverCashAccounts(client: ServiceClient): Promise<CashAccount[]> {
   log('discovering cash/bank accounts from journals');
@@ -139,6 +150,8 @@ export async function getCashAccountIds(client: ServiceClient): Promise<number[]
  * @param client - Authenticated ServiceClient
  * @param fullReconcileId - The full_reconcile_id to trace
  * @returns All lines and move IDs in the reconciliation group
+ *
+ * @see atlas:modules/accounting-days-to-pay-via-full-reconcile
  */
 export async function traceReconciliation(
   client: ServiceClient,
@@ -311,16 +324,49 @@ export function isClosingEntryFromLines(lines: Array<{ account_id?: Many2OneValu
 
 // ── Days-to-Pay ─────────────────────────────────────────────────────
 
+/** Latest date among the entries that settle the given invoice lines, or null if there are none. */
+async function settlementDate(client: ServiceClient, lineIds: number[]): Promise<string | null> {
+  // atlas: modules/accounting-days-to-pay-via-full-reconcile
+  const partials = await client.searchRead<PartialReconcileRecord>(
+    'account.partial.reconcile',
+    ['|', ['debit_move_id', 'in', lineIds], ['credit_move_id', 'in', lineIds]],
+    { fields: ['debit_move_id', 'credit_move_id', 'exchange_move_id'], limit: 0 },
+  );
+  const matched = new Set(
+    partials.flatMap((p) => [m2oId(p.debit_move_id), m2oId(p.credit_move_id)]),
+  );
+  for (const id of lineIds) matched.delete(id);
+  // Odoo matches the exchange difference of a payment with the invoice line too,
+  // in an entry that can be dated later, such as at the end of the month.
+  const exchangeMoves = partials
+    .filter((p) => p.exchange_move_id)
+    .map((p) => m2oId(p.exchange_move_id));
+
+  const [latest] = await client.searchRead<MoveLineRecord>(
+    'account.move.line',
+    [
+      ['id', 'in', [...matched]],
+      ['move_id', 'not in', exchangeMoves],
+    ],
+    { fields: ['date'], order: 'date desc', limit: 1 },
+  );
+  return latest?.date ?? null;
+}
+
 /**
- * Calculate days between invoice date and payment date for an invoice.
+ * Calculate days between invoice date and the date the invoice was settled.
  *
- * Uses `full_reconcile_id` on receivable/payable lines to find the payment.
- * The payment date is the latest date among all lines sharing the same
- * reconciliation group.
+ * An invoice is settled once every one of its receivable or payable lines is
+ * reconciled, whatever its `payment_state`. The payment date is then the latest
+ * date among the entries matched with those lines: payments, but also credit
+ * notes and write-offs. The exchange-difference entry that Odoo books with a
+ * payment in a foreign currency is ignored. One that Odoo 17 or 18 books only on
+ * completing the full reconciliation is not recognized and can set the date.
  *
  * @param client - Authenticated ServiceClient
  * @param invoiceId - The account.move ID of the invoice
- * @returns Days-to-pay result, or null if the invoice is not yet reconciled
+ * @returns Days-to-pay result, or null if the invoice is not settled or no entry is matched with it
+ * @see atlas:modules/accounting-days-to-pay-via-full-reconcile
  */
 export async function calculateDaysToPay(
   client: ServiceClient,
@@ -328,43 +374,36 @@ export async function calculateDaysToPay(
 ): Promise<DaysToPayResult | null> {
   log('calculating days-to-pay for invoice id=%d', invoiceId);
 
-  // Get reconciled receivable/payable lines from the invoice
   const invoiceLines = await client.searchRead<MoveLineRecord>(
     'account.move.line',
     [
       ['move_id', '=', invoiceId],
-      ['full_reconcile_id', '!=', false],
       ['account_id.account_type', 'in', ['asset_receivable', 'liability_payable']],
     ],
-    { fields: ['full_reconcile_id', 'date'], limit: 0 },
+    { fields: ['reconciled', 'full_reconcile_id', 'invoice_date', 'date'], limit: 0 },
   );
 
   const firstInvoiceLine = invoiceLines[0];
-  if (!firstInvoiceLine) {
-    log('invoice id=%d has no reconciled receivable/payable lines', invoiceId);
+  if (!firstInvoiceLine || !invoiceLines.every((l) => l.reconciled)) {
+    log('invoice id=%d is not settled', invoiceId);
     return null;
   }
 
-  const reconcileId = m2oId(firstInvoiceLine.full_reconcile_id);
-  const invoiceDate = firstInvoiceLine.date;
-
-  // Find all lines in the reconciliation — latest date is the payment
-  const allLines = await client.searchRead<MoveLineRecord>(
-    'account.move.line',
-    [['full_reconcile_id', '=', reconcileId]],
-    { fields: ['date'], limit: 0 },
+  // A vendor bill's accounting date can differ from its invoice date.
+  const invoiceDate = firstInvoiceLine.invoice_date || firstInvoiceLine.date;
+  const paymentDate = await settlementDate(
+    client,
+    invoiceLines.map((l) => l.id),
   );
-
-  const firstAllLine = allLines[0];
-  if (!firstAllLine) {
-    log('invoice id=%d reconcile group is empty', invoiceId);
+  if (!paymentDate) {
+    log('invoice id=%d has no matched entries', invoiceId);
     return null;
   }
-  const paymentDate = allLines.reduce((max, l) => (l.date > max ? l.date : max), firstAllLine.date);
 
   const msPerDay = 86_400_000;
-  const days = Math.round(
-    (new Date(paymentDate).getTime() - new Date(invoiceDate).getTime()) / msPerDay,
+  const days = Math.max(
+    0,
+    Math.round((new Date(paymentDate).getTime() - new Date(invoiceDate).getTime()) / msPerDay),
   );
 
   log(
@@ -375,12 +414,13 @@ export async function calculateDaysToPay(
     paymentDate,
   );
 
+  const reconciledLine = invoiceLines.find((l) => l.full_reconcile_id);
   return {
     invoiceId,
     invoiceDate,
     paymentDate,
     days,
-    reconcileId,
+    reconcileId: reconciledLine ? m2oId(reconciledLine.full_reconcile_id) : null,
   };
 }
 
@@ -398,6 +438,8 @@ export async function calculateDaysToPay(
  * @param asOfDate - Date string (YYYY-MM-DD) to calculate balance as of
  * @param options - Optional: company_ids for multi-company, context
  * @returns Total cash balance as a number
+ *
+ * @see atlas:modules/accounting-filter-posted-state
  */
 export async function getCashBalance(
   client: ServiceClient,
@@ -441,6 +483,8 @@ export async function getCashBalance(
  * @param domain - Additional domain filters (parent_state is added automatically)
  * @param options - Standard searchRead options (fields, limit, order, etc.)
  * @returns Array of posted journal entry lines
+ *
+ * @see atlas:modules/accounting-filter-posted-state
  */
 export async function getPostedMoveLines<
   T extends Record<string, unknown> = Record<string, unknown>,

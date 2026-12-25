@@ -172,6 +172,26 @@ describe('propertiesToWriteFormat', () => {
     }
   });
 
+  it('converts properties that Odoo 19 returns without a value to their cleared form', () => {
+    const scalars = [
+      'char',
+      'integer',
+      'float',
+      'boolean',
+      'date',
+      'datetime',
+      'selection',
+      'many2one',
+    ];
+    const collections = ['tags', 'many2many'];
+    expect(
+      convertUnknown([...scalars, ...collections].map((type) => ({ name: type, type }))),
+    ).toEqual({
+      ...Object.fromEntries(scalars.map((type) => [type, false])),
+      ...Object.fromEntries(collections.map((type) => [type, []])),
+    });
+  });
+
   it('preserves empty relation arrays and handles separators with or without values', () => {
     expect(
       convertUnknown([
@@ -202,7 +222,7 @@ describe('propertiesToWriteFormat', () => {
     [{ name: '', type: 'char', value: '' }, /name/],
     [{ name: 'broken', value: '' }, /type/],
     [{ name: 'broken', type: null, value: '' }, /type/],
-    [{ name: 'broken', type: 'char' }, /missing value/],
+    [{ name: 'broken', type: 'json' }, /unsupported.*json/],
     [{ name: 'broken', type: 'char', value: undefined }, /malformed char/],
     [{ name: 'broken', type: 'json', value: null }, /unsupported.*json/],
     [{ name: 'broken', type: 'integer', value: 1.5 }, /malformed integer/],
@@ -272,6 +292,9 @@ describe('getPropertyValue', () => {
     expect(getPropertyValue(input, 'score')).toBe(0);
     expect(getPropertyValue(input, 'section')).toBeUndefined();
     expect(getPropertyValue(input, 'absent')).toBeUndefined();
+    expect(
+      getPropertyValue([{ name: 'unset', string: 'Unset', type: 'char' }], 'unset'),
+    ).toBeUndefined();
   });
 });
 
@@ -343,6 +366,27 @@ describe('Properties Service payloads', () => {
         tags: [],
       },
     });
+  });
+
+  it('merges updates with properties that Odoo 19 returns without a value', async () => {
+    const task_properties = relationProperties().map(({ value: _value, ...unset }) => unset);
+    const { service, write } = serviceFixture([{ id: 1, task_properties }]);
+    const merged = {
+      task_properties: {
+        owner: false,
+        watchers: [],
+        score: 5,
+        active: false,
+        text: false,
+        tags: [],
+      },
+    };
+    await service.updateSafely('project.task', 1, 'task_properties', { score: 5 });
+    await service.updateSafelyBatch('project.task', [1], 'task_properties', { score: 5 });
+    expect(write.mock.calls).toEqual([
+      ['project.task', 1, merged],
+      ['project.task', 1, merged],
+    ]);
   });
 
   it.each(

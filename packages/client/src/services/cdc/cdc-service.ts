@@ -20,6 +20,8 @@
  * ## Phase 2 (planned)
  * - `getStateAt(model, id, timestamp)` — reconstruct field values at a point in time
  * - `getHistoryWithChildren(...)` — parent + child record history merged
+ *
+ * @see atlas:mail/tracking-value-columns
  */
 
 import type { ServiceClient } from '../../client/types';
@@ -40,7 +42,7 @@ export class CdcService {
    * // { model: 'contract.contract', isMailThread: true, trackedFieldCount: 12, hasHistory: true }
    * ```
    *
-   * RPCs: 2
+   * RPCs: 3
    */
   async check(model: string): Promise<CdcCheckResult> {
     return _check(this.client, model);

@@ -120,10 +120,11 @@ export class AccountingService {
   }
 
   /**
-   * Calculate days between invoice date and payment date.
+   * Calculate days between invoice date and the date the invoice was settled.
    *
-   * Uses `full_reconcile_id` on receivable/payable lines to find the payment.
-   * Returns null if the invoice is not yet reconciled (unpaid).
+   * Uses the latest date among the entries matched with the invoice's
+   * receivable/payable lines. Returns null while any of those lines is not
+   * reconciled, or when no entry is matched.
    *
    * ```typescript
    * const result = await client.accounting.calculateDaysToPay(invoiceId);

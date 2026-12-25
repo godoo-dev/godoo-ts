@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
+  coversConsumer,
+  odooProofFile,
   output,
   outside,
   packages,
@@ -11,6 +13,8 @@ import {
   root,
   run,
   sha256,
+  suitePackages,
+  suiteSelection,
   verifyCandidate,
   writeJson,
 } from './check-lib.mjs';
@@ -27,24 +31,18 @@ if (process.env.ODOO_VERSION)
     'ODOO_VERSION conflicts with requested verification major',
   );
 const listOnly = process.argv.includes('--list');
-// HQ may schedule these disjoint Odoo 18 suites in parallel. The default still
+// CI may schedule these disjoint suites in parallel. The default still
 // qualifies the complete candidate, including the installed consumer.
-const suitePackages = {
-  client: 'client',
-  testcontainers: 'testcontainers',
-  'introspection-consumer': 'introspection',
-};
 assert.deepEqual(Object.values(suitePackages).sort(), [...packages].sort(), 'Suite coverage drift');
 const suiteIndex = process.argv.indexOf('--suite');
 const suite = suiteIndex === -1 ? null : process.argv[suiteIndex + 1];
 assert(suite === null || Object.hasOwn(suitePackages, suite), 'Unknown or missing Odoo suite');
-assert(suite === null || major === 18, 'Suite selection is only supported for Odoo 18');
-const selectedPackages = suite === null ? packages : [suitePackages[suite]];
+const selectedPackages = suiteSelection(suite);
 const dir = process.env.CANDIDATE_DIR ? outside(process.env.CANDIDATE_DIR) : null;
 if (!listOnly) {
   assert(dir, 'CANDIDATE_DIR must identify the packed and package-tested candidate');
   const manifest = verifyCandidate(dir);
-  if (major === 19) require18Proof(dir, manifest);
+  if (major === 19) require18Proof(dir, manifest, suite);
   requirePackageProof(dir, manifest);
   run('docker', ['info'], { stdio: 'pipe', timeout: 30_000 });
 }
@@ -124,24 +122,31 @@ for (const name of selectedPackages) {
   }
 }
 if (listOnly) console.log(JSON.stringify(selections, null, 2));
-else if (suite === null || suite === 'introspection-consumer') {
-  run(process.execPath, ['scripts/check-package.mjs'], {
-    env: { ...process.env, GODOO_INSTALLED_ODOO: 'true', ODOO_VERSION: `${major}.0` },
-  });
-  const runtime = readJson(resolve(dir, `installed-odoo${major}-proof.json`));
-  assert.equal(runtime.observedMajor, major);
-  // Partial runs must never satisfy the full-candidate Odoo proof.
-  if (suite !== null) process.exit(0);
-  writeJson(resolve(dir, `odoo${major}-proof.json`), {
+else {
+  let installed = {};
+  if (coversConsumer(suite)) {
+    run(process.execPath, ['scripts/check-package.mjs'], {
+      env: {
+        ...process.env,
+        GODOO_INSTALLED_ODOO: 'true',
+        GODOO_ODOO_SUITE: suite ?? '',
+        ODOO_VERSION: `${major}.0`,
+      },
+    });
+    const file = resolve(dir, `installed-odoo${major}-proof.json`);
+    const { observedMajor } = readJson(file);
+    assert.equal(observedMajor, major);
+    installed = { observedMajor, installedProofSha256: sha256(readFileSync(file)) };
+  }
+  writeJson(resolve(dir, odooProofFile(major, suite)), {
     passed: true,
     requestedMajor: major,
-    observedMajor: runtime.observedMajor,
+    ...installed,
     sourceCommit: verifyCandidate(dir).source.commit,
     manifestSha256: sha256(readFileSync(resolve(dir, 'manifest.json'))),
     packageProofSha256: sha256(readFileSync(resolve(dir, 'package-proof.json'))),
-    installedProofSha256: sha256(readFileSync(resolve(dir, `installed-odoo${major}-proof.json`))),
     suites: Object.fromEntries(
-      packages.map((name) => [
+      selectedPackages.map((name) => [
         name,
         {
           count: selections[name].length,

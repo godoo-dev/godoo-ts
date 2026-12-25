@@ -346,60 +346,141 @@ describe('calculateDaysToPay', () => {
     calculateDaysToPay = mod.calculateDaysToPay;
   });
 
-  it('should calculate days between invoice and payment', async () => {
-    const mockClient = {
-      searchRead: async (_model: string, domain: unknown[]) => {
-        // First call: get reconciled invoice lines
-        if (domain.some((d: unknown) => Array.isArray(d) && d[0] === 'move_id')) {
-          return [
-            {
-              id: 1,
-              full_reconcile_id: [42, 'P0042'],
-              date: '2025-01-15',
-            },
-          ];
-        }
-        // Second call: get all lines in reconciliation group
-        return [
-          { id: 1, date: '2025-01-15' },
-          { id: 2, date: '2025-02-01' },
-        ];
-      },
-    } as unknown as OdooClient;
+  const INVOICE = 1;
+  type Row = Record<string, unknown>;
 
-    const result = await calculateDaysToPay(mockClient, 100);
-    expect(result).not.toBeNull();
-    expect(result?.invoiceDate).toBe('2025-01-15');
-    expect(result?.paymentDate).toBe('2025-02-01');
-    expect(result?.days).toBe(17);
-    expect(result?.reconcileId).toBe(42);
-    expect(result?.invoiceId).toBe(100);
+  const line = (id: number, move: number, date: string, extra: Row = {}): Row => ({
+    id,
+    move_id: [move, 'move'],
+    date,
+    reconciled: true,
+    full_reconcile_id: [42, 'A42'],
+    'account_id.account_type': move === INVOICE ? 'asset_receivable' : 'other',
+    ...extra,
+  });
+  const partial = (debit: number, credit: number, exchangeMove?: number): Row => ({
+    id: debit * 1000 + credit,
+    debit_move_id: [debit, 'debit'],
+    credit_move_id: [credit, 'credit'],
+    exchange_move_id: exchangeMove ? [exchangeMove, 'EXCH'] : false,
   });
 
-  it('should return null for unpaid invoices', async () => {
-    const mockClient = {
-      searchRead: async () => [], // No reconciled lines
-    } as unknown as OdooClient;
-
-    const result = await calculateDaysToPay(mockClient, 100);
-    expect(result).toBeNull();
-  });
-
-  it('should return 0 days for same-day payment', async () => {
-    const mockClient = {
-      searchRead: async (_model: string, domain: unknown[]) => {
-        if (domain.some((d: unknown) => Array.isArray(d) && d[0] === 'move_id')) {
-          return [{ id: 1, full_reconcile_id: [1, 'P001'], date: '2025-03-15' }];
+  /** Answers the reads of calculateDaysToPay from in-memory records. */
+  const ledger = (lines: Row[], partials: Row[]): OdooClient => {
+    const matches = (row: Row, [field, operator, expected]: [string, string, unknown]) => {
+      const raw = row[field];
+      const value = Array.isArray(raw) ? raw[0] : raw;
+      if (operator === '=') return value === expected;
+      return (expected as unknown[]).includes(value) === (operator === 'in');
+    };
+    return {
+      searchRead: async (
+        model: string,
+        domain: unknown[],
+        options: { order?: string; limit?: number },
+      ) => {
+        const leaves = domain.filter((d) => d !== '|') as [string, string, unknown][];
+        const rows = (model === 'account.move.line' ? lines : partials).filter((row) =>
+          domain[0] === '|'
+            ? leaves.some((leaf) => matches(row, leaf))
+            : leaves.every((leaf) => matches(row, leaf)),
+        );
+        if (options.order === 'date desc') {
+          rows.sort((x, y) => String(y.date).localeCompare(String(x.date)));
         }
-        return [
-          { id: 1, date: '2025-03-15' },
-          { id: 2, date: '2025-03-15' },
-        ];
+        return options.limit ? rows.slice(0, options.limit) : rows;
       },
     } as unknown as OdooClient;
+  };
 
-    const result = await calculateDaysToPay(mockClient, 200);
-    expect(result?.days).toBe(0);
+  it('should ignore a later invoice settled by the same payment', async () => {
+    const client = ledger(
+      [line(10, INVOICE, '2026-01-01'), line(20, 2, '2026-02-10'), line(30, 3, '2026-01-20')],
+      [partial(10, 30), partial(20, 30)],
+    );
+
+    expect(await calculateDaysToPay(client, INVOICE)).toEqual({
+      invoiceId: INVOICE,
+      invoiceDate: '2026-01-01',
+      paymentDate: '2026-01-20',
+      days: 19,
+      reconcileId: 42,
+    });
+  });
+
+  it('should return a result without a full reconcile', async () => {
+    const open = { full_reconcile_id: false };
+    const client = ledger(
+      [line(10, INVOICE, '2026-01-01', open), line(30, 3, '2026-01-20', open)],
+      [partial(10, 30)],
+    );
+
+    const result = await calculateDaysToPay(client, INVOICE);
+    expect(result).toMatchObject({ paymentDate: '2026-01-20', days: 19, reconcileId: null });
+  });
+
+  it('should use the latest of several payments', async () => {
+    const client = ledger(
+      [line(10, INVOICE, '2026-01-01'), line(30, 3, '2026-01-10'), line(40, 4, '2026-01-20')],
+      [partial(10, 30), partial(10, 40)],
+    );
+
+    expect((await calculateDaysToPay(client, INVOICE))?.paymentDate).toBe('2026-01-20');
+  });
+
+  it('should count a vendor bill from its invoice date', async () => {
+    const client = ledger(
+      [line(10, INVOICE, '2026-01-05', { invoice_date: '2026-01-01' }), line(30, 3, '2026-01-20')],
+      [partial(30, 10)],
+    );
+
+    expect(await calculateDaysToPay(client, INVOICE)).toMatchObject({
+      invoiceDate: '2026-01-01',
+      paymentDate: '2026-01-20',
+      days: 19,
+    });
+  });
+
+  it('should ignore a later exchange-difference entry', async () => {
+    const client = ledger(
+      [line(10, INVOICE, '2026-01-01'), line(30, 3, '2026-01-20'), line(50, 5, '2026-01-31')],
+      [partial(10, 30, 5), partial(10, 50)],
+    );
+
+    expect((await calculateDaysToPay(client, INVOICE))?.paymentDate).toBe('2026-01-20');
+  });
+
+  it('should wait until every instalment is settled', async () => {
+    const lines = (reconciled: boolean) => [
+      line(10, INVOICE, '2026-01-01', { full_reconcile_id: false }),
+      line(11, INVOICE, '2026-01-01', { reconciled }),
+      line(30, 3, '2026-01-10'),
+      line(40, 4, '2026-02-03'),
+    ];
+
+    expect(await calculateDaysToPay(ledger(lines(false), [partial(10, 30)]), INVOICE)).toBeNull();
+    expect(
+      await calculateDaysToPay(ledger(lines(true), [partial(10, 30), partial(11, 40)]), INVOICE),
+    ).toMatchObject({ paymentDate: '2026-02-03', reconcileId: 42 });
+  });
+
+  it('should return null when no entry is matched', async () => {
+    expect(
+      await calculateDaysToPay(ledger([line(10, INVOICE, '2026-01-01')], []), INVOICE),
+    ).toBeNull();
+    expect(await calculateDaysToPay(ledger([], []), INVOICE)).toBeNull();
+  });
+
+  it('should return 0 days for a payment before the invoice', async () => {
+    const client = ledger(
+      [line(10, INVOICE, '2026-01-01'), line(30, 3, '2025-12-20')],
+      [partial(10, 30)],
+    );
+
+    expect(await calculateDaysToPay(client, INVOICE)).toMatchObject({
+      paymentDate: '2025-12-20',
+      days: 0,
+    });
   });
 });
 

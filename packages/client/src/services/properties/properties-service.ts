@@ -43,6 +43,8 @@ export class PropertiesService {
    * Relation display tuples are normalized to IDs. This read/merge/write
    * operation is not atomic and only preserves values exposed by the read.
    *
+   * To clear a number, pass `null`: Odoo 19 ignores `false` over a stored `0`.
+   *
    * @param model - Model name (e.g., 'crm.lead')
    * @param recordId - Record ID to update
    * @param propertiesField - Properties field name (e.g., 'lead_properties')

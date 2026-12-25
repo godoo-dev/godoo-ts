@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
   consumerWorkspace,
+  coversConsumer,
   output,
   outside,
   readJson,
@@ -15,6 +16,8 @@ import {
   writeJson,
 } from './check-lib.mjs';
 
+const suite = process.env.GODOO_ODOO_SUITE || null;
+assert(coversConsumer(suite), `The ${suite} suite does not cover the installed consumer`);
 const dir = outside(process.env.CANDIDATE_DIR ?? mkdtempSync(join(tmpdir(), 'godoo-candidate-')));
 if (!existsSync(resolve(dir, 'manifest.json'))) {
   assert(
@@ -28,7 +31,7 @@ const manifest = verifyCandidate(dir);
 const major =
   process.env.GODOO_INSTALLED_ODOO === 'true' ? Number(process.env.ODOO_VERSION ?? '18') : null;
 assert(major === null || major === 18 || major === 19, 'Only Odoo18 or explicitly qualified19');
-if (major === 19) require18Proof(dir, manifest);
+if (major === 19) require18Proof(dir, manifest, suite);
 if (major) run('docker', ['info'], { stdio: 'pipe', timeout: 30_000 });
 const consumer = mkdtempSync(join(tmpdir(), 'godoo-consumer-'));
 try {

@@ -152,14 +152,14 @@ export async function createPropertiesScope(
         );
         return rows.map((row) => parseRecord(row, scope, current, mappings, mutation));
       }
-      function validatePatch(changes: unknown): PropertiesWriteFormat {
+      function validatePatch(changes: unknown, operation: Operation): PropertiesWriteFormat {
         if (!object(changes)) fail('invalid-input', 'Patch must be an object');
         const encoded: Array<[string, PropertyValueType]> = [];
         for (const [alias, value] of Object.entries(changes)) {
           if (!Object.hasOwn(mapping, alias))
             fail('invalid-input', `Unknown property alias ${alias}`, { alias });
           const mapped = mapping[alias] as ResolvedProperty;
-          encoded.push([mapped.id, encode(mapped, value, alias)]);
+          encoded.push([mapped.id, encode(mapped, value, alias, operation)]);
         }
         return Object.fromEntries(encoded);
       }
@@ -171,7 +171,7 @@ export async function createPropertiesScope(
         const inputs = Array.from(changes, (change) => {
           if (!object(change) || !positiveId(change.id))
             fail('invalid-input', 'Each change requires a positive id and changes');
-          return { id: change.id, encoded: validatePatch(change.changes) };
+          return { id: change.id, encoded: validatePatch(change.changes, 'write') };
         });
         const ids = inputs.map((input) => input.id);
         validateIds(ids);
@@ -208,7 +208,7 @@ export async function createPropertiesScope(
           const payload = copy({
             ...values,
             [parent.relation]: settings.parentId,
-            [field]: validatePatch(properties),
+            [field]: validatePatch(properties, 'create'),
           });
           checkSnapshot(await refreshSnapshot());
           const id = await client.call<unknown>(model, 'create', [payload], {
@@ -231,7 +231,9 @@ export async function createPropertiesScope(
             properties: Object.fromEntries(
               Object.entries(mapping).map(([alias, mapped]) => [
                 alias,
-                decode(mapped, record.normalized[mapped.id], record.id),
+                isOmittedBoolean(mapped, record.raw)
+                  ? null
+                  : decode(mapped, record.normalized[mapped.id], record.id),
               ]),
             ) as BoundProperties<D>,
           }));
@@ -245,7 +247,7 @@ export async function createPropertiesScope(
           changes: PropertiesPatch<D>,
         ): Promise<PropertiesWriteReceipt[]> {
           validateIds(ids);
-          validatePatch(changes);
+          validatePatch(changes, 'write');
           return patchEach(ids.map((id) => ({ id, changes })));
         },
         patchEach,
@@ -565,9 +567,21 @@ const encoders: Record<BoundPropertyKind, Encoder> = {
       ? value.map((item: string) => mapping.options?.[item] as string)
       : undefined,
 };
-function encode(mapping: ResolvedProperty, value: unknown, alias: string): PropertyValueType {
-  const array = mapping.type === 'tags' || mapping.type === 'many2many';
-  if (value === null) return array ? [] : false;
+type Operation = 'create' | 'write';
+function clearedValue(type: BoundPropertyKind, operation: Operation): PropertyValueType {
+  if (type === 'tags' || type === 'many2many') return [];
+  // Odoo 19 ignores a write whose only change is 0 to false, so clear numbers with null.
+  // On create, null asks for the default instead.
+  if (operation === 'write' && (type === 'integer' || type === 'float')) return null;
+  return false;
+}
+function encode(
+  mapping: ResolvedProperty,
+  value: unknown,
+  alias: string,
+  operation: Operation,
+): PropertyValueType {
+  if (value === null) return clearedValue(mapping.type, operation);
   const encoded = Object.hasOwn(encoders, mapping.type)
     ? encoders[mapping.type](value, mapping)
     : undefined;
@@ -577,6 +591,13 @@ function encode(mapping: ResolvedProperty, value: unknown, alias: string): Prope
     propertyId: mapping.id,
     value,
   });
+}
+/** The write format turns an omitted boolean into false; a read still reports it as unset. */
+function isOmittedBoolean(mapping: ResolvedProperty, raw: PropertiesReadFormat): boolean {
+  return (
+    mapping.type === 'boolean' &&
+    raw.some((property) => property.name === mapping.id && !Object.hasOwn(property, 'value'))
+  );
 }
 function decode(
   mapping: ResolvedProperty,

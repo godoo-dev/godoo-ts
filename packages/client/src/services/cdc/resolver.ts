@@ -15,10 +15,12 @@
  * | date               | old/new_value_datetime                       | strip time component               |
  * | selection          | old/new_value_char                           | translated label; isTranslated:true|
  * | many2one           | old/new_value_integer (id) + _char (name)    | id in .id                          |
- * | many2many/one2many | not tracked by Odoo                          | raw: null                          |
+ * | many2many          | old/new_value_char                           | comma-joined display names; no IDs |
+ * | one2many           | —                                            | raw: null                          |
  * | unknown/other      | —                                            | raw: null                          |
  *
  * @see https://github.com/odoo/odoo/blob/17.0/addons/mail/models/mail_tracking_value.py
+ * @see atlas:mail/tracking-value-columns
  */
 
 import type { OdooFieldType, TypedValue } from './types';
@@ -106,6 +108,7 @@ const textResolver: Resolver = (row) =>
 const RESOLVERS: Partial<Record<OdooFieldType, Resolver>> = {
   char: charResolver,
   binary: charResolver,
+  many2many: charResolver,
   text: textResolver,
   html: textResolver,
   integer: (row) => pair(numeric(num(row.old_value_integer)), numeric(num(row.new_value_integer))),

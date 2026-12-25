@@ -40,9 +40,12 @@ absent tutorial files and are reported separately. `pnpm test:integration:list`
 proves selection across all three packages without Docker. `check:odoo18` requires
 Docker, nonzero collection and fully executed integration suites, then exercises
 client CRUD/readback, addon inspection, introspection and generated code through
-the installed tarballs. It rejects an explicit17 before provisioning. Odoo19 is
-manual via `check:odoo19`, requires18 proof for the same candidate and is not yet
-qualified. Never use a business instance as a substitute.
+the installed tarballs. It rejects an explicit17 before provisioning. `check:odoo19`
+runs the same suites on Odoo 19 and requires the Odoo 18 proof for the same
+candidate. Both accept `--suite client`, `--suite testcontainers` or
+`--suite introspection-consumer` to run one suite. A suite's Odoo 18 proof admits
+only that suite on Odoo 19, never the full check. In this repository's CI, Odoo 19
+runs only on manual request. Never use a business instance as a substitute.
 
 The provisioner uses unique networks and labeled containers, loopback-only
 published ports, authenticated ORM readiness and observed-major assertions. It

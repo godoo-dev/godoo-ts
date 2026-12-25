@@ -1,20 +1,16 @@
-import { type StartedOdooContainer, startOdoo } from '@godoo-dev/testcontainers';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { beforeAll, expect, test } from 'vitest';
 import {
   getFieldAudience,
   isAudienceManifestStale,
   parseAudienceManifest,
   scanFieldAudience,
 } from '../src/index.js';
+import { connect } from './integration-client.js';
 
-let odoo: StartedOdooContainer;
+let odoo: Awaited<ReturnType<typeof connect>>;
 
 beforeAll(async () => {
-  odoo = await startOdoo({ modules: ['project'], snapshot: false });
-});
-
-afterAll(async () => {
-  await odoo?.cleanup();
+  odoo = await connect();
 });
 
 test('tracks description rendered on an internal task token page across view inheritance', async () => {

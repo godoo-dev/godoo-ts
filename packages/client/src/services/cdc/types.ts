@@ -39,6 +39,7 @@ export interface FieldMeta {
    * Odoo stores { name, desc, type, sequence? } in mail.tracking.value.field_info.
    *
    * @see https://github.com/odoo/odoo/blob/17.0/addons/mail/models/mail_tracking_value.py
+   * @see atlas:mail/tracking-value-columns
    */
   deletedInfo?: { name: string; desc: string; type: string; sequence?: number };
 }
@@ -48,8 +49,11 @@ export interface FieldMeta {
  *
  * `raw` is the machine value; `display` is human-readable.
  * For many2one, `id` carries the related record ID.
+ * For many2many, both hold the comma-joined display names; Odoo stores no IDs.
  * For monetary, `currency` carries [id, code].
  * For selection, `isTranslated: true` signals the value is locale-dependent.
+ *
+ * @see atlas:mail/tracking-value-columns
  */
 export interface TypedValue {
   raw: string | number | boolean | null;
@@ -87,7 +91,7 @@ export interface TrackingEvent {
  */
 export interface CdcCheckResult {
   model: string;
-  /** Whether the model inherits mail.thread */
+  /** Whether the model itself inherits mail.thread, so its records have their own chatter */
   isMailThread: boolean;
   /** Number of fields with tracking > 0 in the current schema */
   trackedFieldCount: number;

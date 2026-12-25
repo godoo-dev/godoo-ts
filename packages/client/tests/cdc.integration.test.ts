@@ -67,6 +67,18 @@ describe('CdcService integration', () => {
       expect(result.trackedFieldCount).toBe(0);
     });
 
+    it.each(['res.users', 'fetchmail.server'])(
+      '%s: isMailThread=false although it has a message_ids field',
+      async (model) => {
+        const fields = await client.searchCount('ir.model.fields', [
+          ['model', '=', model],
+          ['name', '=', 'message_ids'],
+        ]);
+        expect(fields).toBe(1);
+        expect((await cdc.check(model)).isMailThread).toBe(false);
+      },
+    );
+
     it('returns numeric trackedFieldCount and boolean hasHistory', async () => {
       const result = await cdc.check('res.partner');
       expect(typeof result.trackedFieldCount).toBe('number');
@@ -120,6 +132,43 @@ describe('CdcService integration', () => {
         expect(ev.new).toHaveProperty('raw');
         expect(ev.new).toHaveProperty('display');
       }
+    });
+
+    it('resolves many2many changes to the joined display names', async () => {
+      const name = `x_godoo_cdc_countries_${Date.now()}`;
+      const [partnerModel] = await client.search('ir.model', [['model', '=', 'res.partner']]);
+      const countries = await client.searchRead<{ id: number; display_name: string }>(
+        'res.country',
+        [['code', 'in', ['ES', 'FR']]],
+        { fields: ['display_name'] },
+      );
+      expect(countries).toHaveLength(2);
+      const [first, second] = [required(countries[0]), required(countries[1])];
+
+      const fieldId = await client.create('ir.model.fields', {
+        model_id: required(partnerModel),
+        name,
+        ttype: 'many2many',
+        relation: 'res.country',
+        field_description: 'CDC countries',
+        tracking: 1,
+      });
+      cleanup.push({ model: 'ir.model.fields', id: fieldId });
+      const partnerId = await client.create('res.partner', { name: `__cdc_test_${Date.now()}` });
+      cleanup.push({ model: 'res.partner', id: partnerId });
+
+      await client.write('res.partner', [partnerId], { [name]: [[6, 0, [first.id]]] });
+      await client.write('res.partner', [partnerId], { [name]: [[6, 0, [first.id, second.id]]] });
+
+      const events = await cdc.getHistory('res.partner', partnerId, { fields: [name] });
+      expect(events.map((event) => event.field.type)).toEqual(['many2many', 'many2many']);
+      const [added, extended] = [required(events[0]), required(events[1])];
+      expect(added.old).toEqual({ raw: null, display: null });
+      expect(added.new).toEqual({ raw: first.display_name, display: first.display_name });
+      expect(extended.old).toEqual(added.new);
+      expect(extended.new.display?.split(', ').sort()).toEqual(
+        [first.display_name, second.display_name].sort(),
+      );
     });
 
     it('since/until filters reduce the result set', async () => {

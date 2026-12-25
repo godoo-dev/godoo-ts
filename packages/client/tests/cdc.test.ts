@@ -213,15 +213,26 @@ describe('resolveValues', () => {
     });
   });
 
-  describe('many2many / one2many', () => {
-    it('returns null gracefully — these types are not tracked by Odoo', () => {
-      const { old, new: nv } = resolveValues(makeRow(), 'many2many');
+  describe('many2many', () => {
+    it('uses old/new_value_char, which hold the joined display names', () => {
+      const row = makeRow({ old_value_char: 'Tag A', new_value_char: 'Tag A, Tag B' });
+      const { old, new: nv } = resolveValues(row, 'many2many');
+      expect(old).toEqual({ raw: 'Tag A', display: 'Tag A' });
+      expect(nv).toEqual({ raw: 'Tag A, Tag B', display: 'Tag A, Tag B' });
+    });
+
+    it('returns null for an empty relation', () => {
+      const row = makeRow({ old_value_char: '', new_value_char: 'Tag A' });
+      const { old } = resolveValues(row, 'many2many');
+      expect(old).toEqual({ raw: null, display: null });
+    });
+  });
+
+  describe('one2many', () => {
+    it('returns null gracefully', () => {
+      const { old, new: nv } = resolveValues(makeRow(), 'one2many');
       expect(old).toEqual({ raw: null, display: null });
       expect(nv).toEqual({ raw: null, display: null });
-
-      const { old: o2, new: n2 } = resolveValues(makeRow(), 'one2many');
-      expect(o2.raw).toBeNull();
-      expect(n2.raw).toBeNull();
     });
   });
 
@@ -294,34 +305,50 @@ describe('check()', () => {
     check = mod.check;
   });
 
-  it('detects mail.thread when message_ids field is present', async () => {
-    const mockClient = {
-      searchRead: async () => [
-        { name: 'message_ids', tracking: false },
+  /** Client answering the ir.model count, the field list and the history count. */
+  function makeCheckClient(opts: {
+    threads: number;
+    history?: number;
+    fields: Array<{ name: string; tracking: number | false }>;
+  }) {
+    return {
+      searchRead: vi.fn().mockResolvedValue(opts.fields),
+      searchCount: vi
+        .fn()
+        .mockImplementation(async (model: string) =>
+          model === 'ir.model' ? opts.threads : (opts.history ?? 0),
+        ),
+    } as unknown as OdooClient & { searchCount: ReturnType<typeof vi.fn> };
+  }
+
+  it('detects mail.thread from ir.model.is_mail_thread', async () => {
+    const mockClient = makeCheckClient({
+      threads: 1,
+      history: 3,
+      fields: [
         { name: 'field_a', tracking: 1 },
         { name: 'field_b', tracking: 10 },
       ],
-      searchCount: async () => 3,
-    } as unknown as OdooClient & {
-      searchRead: ReturnType<typeof vi.fn>;
-      read: ReturnType<typeof vi.fn>;
-    };
+    });
 
     const result = await check(mockClient, 'test.model');
-    expect(result.model).toBe('test.model');
-    expect(result.isMailThread).toBe(true);
-    expect(result.trackedFieldCount).toBe(2);
-    expect(result.hasHistory).toBe(true);
+    expect(result).toEqual({
+      model: 'test.model',
+      isMailThread: true,
+      trackedFieldCount: 2,
+      hasHistory: true,
+    });
+    expect(mockClient.searchCount).toHaveBeenCalledWith('ir.model', [
+      ['model', '=', 'test.model'],
+      ['is_mail_thread', '=', true],
+    ]);
   });
 
-  it('returns isMailThread: false when message_ids is absent', async () => {
-    const mockClient = {
-      searchRead: async () => [{ name: 'name', tracking: false }],
-      searchCount: async () => 0,
-    } as unknown as OdooClient & {
-      searchRead: ReturnType<typeof vi.fn>;
-      read: ReturnType<typeof vi.fn>;
-    };
+  it('returns isMailThread: false for a non-thread model with a message_ids field', async () => {
+    const mockClient = makeCheckClient({
+      threads: 0,
+      fields: [{ name: 'message_ids', tracking: false }],
+    });
 
     const result = await check(mockClient, 'test.model');
     expect(result.isMailThread).toBe(false);
@@ -330,34 +357,23 @@ describe('check()', () => {
   });
 
   it('counts only fields where tracking > 0 (ignores 0 and false)', async () => {
-    const mockClient = {
-      searchRead: async () => [
-        { name: 'message_ids', tracking: false },
+    const mockClient = makeCheckClient({
+      threads: 1,
+      fields: [
         { name: 'untracked_a', tracking: 0 },
         { name: 'tracked_b', tracking: 1 },
         { name: 'untracked_c', tracking: false },
         { name: 'tracked_d', tracking: 100 },
       ],
-      searchCount: async () => 1,
-    } as unknown as OdooClient & {
-      searchRead: ReturnType<typeof vi.fn>;
-      read: ReturnType<typeof vi.fn>;
-    };
+    });
 
     const result = await check(mockClient, 'test.model');
     expect(result.trackedFieldCount).toBe(2); // tracked_b + tracked_d only
   });
 
-  it('reports hasHistory: false when searchCount returns 0', async () => {
-    const mockClient = {
-      searchRead: async () => [{ name: 'message_ids', tracking: false }],
-      searchCount: async () => 0,
-    } as unknown as OdooClient & {
-      searchRead: ReturnType<typeof vi.fn>;
-      read: ReturnType<typeof vi.fn>;
-    };
-
-    const result = await check(mockClient, 'test.model');
+  it('reports hasHistory: false when a thread model has no tracking values', async () => {
+    const result = await check(makeCheckClient({ threads: 1, fields: [] }), 'test.model');
+    expect(result.isMailThread).toBe(true);
     expect(result.hasHistory).toBe(false);
   });
 });

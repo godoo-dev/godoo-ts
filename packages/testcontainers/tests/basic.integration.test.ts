@@ -9,7 +9,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { StartedOdooContainer } from '../src/index.js';
+import { type StartedOdooContainer, startOdoo } from '../src/index.js';
 import { cleanupSharedOdooContainer, getSharedOdooContainer } from './shared-odoo-container.js';
 
 describe('Odoo Testcontainer Basic Functionality', () => {
@@ -20,6 +20,10 @@ describe('Odoo Testcontainer Basic Functionality', () => {
   }, 300_000); // 5 minutes timeout
 
   // NOTE: no afterAll cleanup here — handled by the next describe block
+
+  it('exposes the public provisioner API', () => {
+    expect(startOdoo).toBeDefined();
+  });
 
   it('should start Odoo successfully', () => {
     expect(odoo.url).toMatch(/^http:\/\/.*:\d+$/);

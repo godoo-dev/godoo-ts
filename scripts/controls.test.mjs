@@ -88,6 +88,17 @@ test('verification rejects17 and conflicting requested major before Docker', () 
     assert.match(child.stderr, /17 is rejected|ODOO_VERSION conflicts/);
   }
 });
+test('installed consumer refuses a suite whose proof does not cover it', () => {
+  for (const suite of ['client', 'testcontainers']) {
+    const child = spawnSync(process.execPath, ['scripts/check-package.mjs'], {
+      cwd: root,
+      env: { ...process.env, GODOO_ODOO_SUITE: suite },
+      encoding: 'utf8',
+    });
+    assert.notEqual(child.status, 0);
+    assert.match(child.stderr, /does not cover the installed consumer/);
+  }
+});
 test('integration listing collects every package without Docker or global service setup', () => {
   const child = spawnSync(process.execPath, ['scripts/check-odoo.mjs', '18', '--list'], {
     cwd: root,
@@ -171,6 +182,25 @@ test('a19 qualification cannot precede matching complete18 proof', () => {
       writeJson(join(dir, 'odoo18-proof.json'), { ...proof, ...changed });
       assert.throws(() => require18Proof(dir, manifest));
     }
+    writeJson(join(dir, 'odoo18-proof.json'), proof);
+    // A suite needs its own proof, and its proof never stands in for another scope.
+    const { observedMajor, installedProofSha256, ...unattended } = proof;
+    const clientProof = { ...unattended, suites: { client: suites.client } };
+    assert.throws(() => require18Proof(dir, manifest, 'client'), /ENOENT/);
+    writeJson(join(dir, 'odoo18-client-proof.json'), clientProof);
+    require18Proof(dir, manifest, 'client');
+    for (const changed of [{ passed: false }, { manifestSha256: 'wrong' }, { suites }]) {
+      writeJson(join(dir, 'odoo18-client-proof.json'), { ...clientProof, ...changed });
+      assert.throws(() => require18Proof(dir, manifest, 'client'));
+    }
+    const consumerProof = { ...unattended, suites: { introspection: suites.introspection } };
+    const consumerFile = join(dir, 'odoo18-introspection-consumer-proof.json');
+    writeJson(consumerFile, consumerProof);
+    assert.throws(() => require18Proof(dir, manifest, 'introspection-consumer'));
+    writeJson(consumerFile, { ...consumerProof, observedMajor, installedProofSha256 });
+    require18Proof(dir, manifest, 'introspection-consumer');
+    writeJson(join(dir, 'odoo18-proof.json'), clientProof);
+    assert.throws(() => require18Proof(dir, manifest));
     writeJson(join(dir, 'odoo18-proof.json'), proof);
     writeFileSync(join(dir, 'consumer-lock.yaml'), 'changed-lock');
     assert.throws(() => require18Proof(dir, manifest));

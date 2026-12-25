@@ -160,7 +160,8 @@ if (process.env.GODOO_INSTALLED_ODOO === 'true') {
       name: 'Disposable bound ACL proof',
       login: restrictedLogin,
       password: restrictedPassword,
-      groups_id: [[6, 0, []]],
+      // Odoo 19 renamed the user's group relation.
+      [info.major >= 19 ? 'group_ids' : 'groups_id']: [[6, 0, []]],
     });
     const restrictedHost = new OdooClient({
       url: odoo.url,
@@ -309,7 +310,8 @@ if (process.env.GODOO_INSTALLED_ODOO === 'true') {
       assert.equal(createdRaw.project_id[0], project);
       assert.deepEqual(propertiesToWriteFormat(createdRaw.task_properties), {
         owner: partner,
-        watchers: false,
+        // Never set: Odoo 18 returns false, Odoo 19 omits the value.
+        watchers: info.major >= 19 ? [] : false,
         count: 0,
         priority: 'high_id',
       });

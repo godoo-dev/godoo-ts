@@ -28,6 +28,8 @@ function asReadFormat(value: unknown): PropertiesReadFormat {
  * write operation is not atomic and cannot preserve hidden stored keys or prevent
  * concurrent lost updates.
  *
+ * To clear a number, pass `null`: Odoo 19 ignores `false` over a stored `0`.
+ *
  * @param client - Authenticated Odoo client
  * @param model - Model name (e.g., 'crm.lead')
  * @param recordId - Record ID to update

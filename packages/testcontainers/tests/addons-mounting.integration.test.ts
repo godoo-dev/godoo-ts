@@ -14,7 +14,7 @@ describe('Custom Addons Mounting', () => {
   let fixtureRoot: string;
   beforeAll(async () => {
     fixtureRoot = await mkdtemp(path.join(tmpdir(), 'godoo-addons-'));
-    for (const name of ['test-addons', 'oca-addons', 'custom-addons', 'oca-server-tools']) {
+    for (const name of ['oca-addons', 'custom-addons', 'oca-server-tools']) {
       const directory = path.join(fixtureRoot, name);
       await mkdir(directory);
       // Odoo runs as a different user, and the caller's umask can strip mkdir permissions.
@@ -24,30 +24,6 @@ describe('Custom Addons Mounting', () => {
   afterAll(async () => {
     await rm(fixtureRoot, { recursive: true, force: true });
   });
-  describe('Single addon directory', () => {
-    let odoo: StartedOdooContainer;
-
-    beforeAll(async () => {
-      // This would mount a local addon directory
-      // In a real test, you'd have test addons in the repo
-      odoo = await startOdoo({
-        snapshot: false,
-        modules: ['base'],
-        addonsPath: path.resolve(fixtureRoot, 'test-addons'), // absolute path required for Docker on CI
-        startupTimeout: 300_000,
-      });
-    }, 600_000);
-
-    afterAll(async () => {
-      await odoo?.cleanup();
-    });
-
-    it('should mount addons directory', () => {
-      // Basic test that container started successfully with addons
-      expect(odoo.url).toMatch(/^http:\/\/.*:\d+$/);
-    });
-  });
-
   describe('Multiple addon directories', () => {
     let odoo: StartedOdooContainer;
 
@@ -80,11 +56,10 @@ describe('Custom Addons Mounting', () => {
     });
   });
 
-  describe('OCA preset with addons', () => {
+  describe('Single addon directory with core modules', () => {
     let odoo: StartedOdooContainer;
 
     beforeAll(async () => {
-      // This demonstrates using the OCA preset with a local OCA checkout
       odoo = await startOdoo({
         snapshot: false,
         modules: ['base', 'account'], // Core modules
@@ -97,7 +72,7 @@ describe('Custom Addons Mounting', () => {
       await odoo?.cleanup();
     });
 
-    it('should work with OCA addons', () => {
+    it('should mount one addon directory and install core modules', () => {
       expect(odoo.url).toMatch(/^http:\/\/.*:\d+$/);
     });
   });

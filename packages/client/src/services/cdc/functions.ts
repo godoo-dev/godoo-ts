@@ -163,33 +163,41 @@ function buildEvent(
 /**
  * Check if a model supports CDC and report its tracking coverage.
  *
- * RPCs: 2 (ir.model.fields + mail.tracking.value count)
+ * RPCs: 3 (ir.model count + ir.model.fields + mail.tracking.value count)
  */
 export async function check(client: ServiceClient, model: string): Promise<CdcCheckResult> {
   log('check %s', model);
 
-  // RPC 1: model fields — detect mail.thread + count tracked fields
+  // RPC 1: detect mail.thread. A message_ids field is not enough: res.users gets
+  // one from its partner, and fetchmail.server has an unrelated one.
+  // atlas: base/model-inheritance-metadata
+  // atlas: mail/message-ids-delegated-or-foreign
+  const threadCount = await client.searchCount('ir.model', [
+    ['model', '=', model],
+    ['is_mail_thread', '=', true],
+  ]);
+
+  // RPC 2: count tracked fields
+  // atlas: mail/tracking-field-introspection
   const fields = await client.searchRead<{
-    name: string;
     tracking: number | false;
   }>('ir.model.fields', [['model', '=', model]], {
-    fields: ['name', 'tracking'],
+    fields: ['tracking'],
     limit: 1000,
   });
 
-  const isMailThread = fields.some((f) => f.name === 'message_ids');
   const trackedFieldCount = fields.filter(
     (f) => f.tracking !== false && f.tracking !== null && (f.tracking as number) > 0,
   ).length;
 
-  // RPC 2: count existing tracking history
+  // RPC 3: count existing tracking history
   const historyCount = await client.searchCount('mail.tracking.value', [
     ['mail_message_id.model', '=', model],
   ]);
 
   return {
     model,
-    isMailThread,
+    isMailThread: threadCount > 0,
     trackedFieldCount,
     hasHistory: historyCount > 0,
   };

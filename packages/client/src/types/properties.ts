@@ -150,7 +150,8 @@ export type PropertiesDefinition = PropertyDefinition[];
  * Base property value interface (read format)
  *
  * When reading properties from Odoo, they come as an array of objects
- * with the full property definition plus the value.
+ * with the full property definition plus the value. Odoo 19 omits `value` for a
+ * property that was never set; Odoo 18 returns `value: false`.
  */
 export interface PropertyValueBase extends PropertyDefinitionBase {
   type: string;
@@ -161,44 +162,44 @@ export interface PropertyValueBase extends PropertyDefinitionBase {
  */
 export interface CharPropertyValue extends PropertyValueBase {
   type: 'char';
-  value: string | false | null;
+  value?: string | false | null;
 }
 
 /** Integer property value (read format). */
 export interface IntegerPropertyValue extends PropertyValueBase {
   type: 'integer';
-  value: number | false | null;
+  value?: number | false | null;
 }
 
 /** Float property value (read format). */
 export interface FloatPropertyValue extends PropertyValueBase {
   type: 'float';
-  value: number | false | null;
+  value?: number | false | null;
 }
 
 /** Boolean property value (read format). */
 export interface BooleanPropertyValue extends PropertyValueBase {
   type: 'boolean';
-  value: boolean | null;
+  value?: boolean | null;
 }
 
 /** Date property value (ISO date string, read format). */
 export interface DatePropertyValue extends PropertyValueBase {
   type: 'date';
-  value: string | false | null;
+  value?: string | false | null;
 }
 
 /** DateTime property value (ISO datetime string, read format). */
 export interface DateTimePropertyValue extends PropertyValueBase {
   type: 'datetime';
-  value: string | false | null;
+  value?: string | false | null;
 }
 
 /** Selection property value (read format). */
 export interface SelectionPropertyValue extends PropertyValueBase {
   type: 'selection';
   selection: Array<[string, string]>;
-  value: string | false | null;
+  value?: string | false | null;
 }
 
 /** A relation returned by RPC, including a possibly unavailable display name. */
@@ -209,7 +210,7 @@ export interface Many2onePropertyValue extends PropertyValueBase {
   type: 'many2one';
   /** Odoo can return false when the comodel is unavailable. */
   comodel: string | false;
-  value: PropertyRelationTuple | number | false | null;
+  value?: PropertyRelationTuple | number | false | null;
 }
 
 /** Many2many property value, including ID-only input supported by older callers. */
@@ -217,7 +218,7 @@ export interface Many2manyPropertyValue extends PropertyValueBase {
   type: 'many2many';
   /** Odoo can return false when the comodel is unavailable. */
   comodel: string | false;
-  value: PropertyRelationTuple[] | number[] | false | null;
+  value?: PropertyRelationTuple[] | number[] | false | null;
 }
 
 /** Tags property value (read format). */
@@ -225,7 +226,7 @@ export interface TagsPropertyValue extends PropertyValueBase {
   type: 'tags';
   /** Available [key, label, color] options; optional for older callers. */
   tags?: Array<[string, string, number]>;
-  value: string[] | false | null;
+  value?: string[] | false | null;
 }
 
 /** A UI separator has no dictionary value and may omit value on RPC reads. */
@@ -262,7 +263,8 @@ export type PropertyReadValueType = PropertyValue['value'];
 
 /**
  * Extract the raw RPC value by name, preserving relation display tuples.
- * Returns undefined for an absent property or a separator without a value.
+ * Returns undefined for an absent property and for an entry without a `value`:
+ * a separator, or on Odoo 19 a property that was never set.
  */
 export function getPropertyValue(
   properties: PropertiesReadFormat,
@@ -356,6 +358,11 @@ const WRITE_CONVERTERS: Record<string, WriteConverter> = {
   many2many: many2manyToWrite,
 };
 
+/** Write value for a supported property that the server read returned without `value`. */
+function omittedValue(type: string): PropertyValueType {
+  return type === 'tags' || type === 'many2many' ? [] : false;
+}
+
 function toWriteValue(type: string, value: unknown, context: string): PropertyValueType {
   // Check the type even for unset values, so unknown types cannot pass silently.
   const convert = Object.hasOwn(WRITE_CONVERTERS, type) ? WRITE_CONVERTERS[type] : undefined;
@@ -370,6 +377,10 @@ function toWriteValue(type: string, value: unknown, context: string): PropertyVa
  * Normalizes relational display tuples to IDs and omits separators without
  * mutating the input. Rejects malformed entries instead of dropping values.
  * This only preserves keys exposed by the server read.
+ *
+ * A property returned without `value`, as Odoo 19 does when it was never set,
+ * becomes `[]` for tags and many2many and `false` for every other type. Writing
+ * the result back therefore stores an explicit `false` for an unset boolean.
  */
 export function propertiesToWriteFormat(properties: PropertiesReadFormat): PropertiesWriteFormat {
   if (!Array.isArray(properties)) {
@@ -387,8 +398,9 @@ export function propertiesToWriteFormat(properties: PropertiesReadFormat): Prope
       throw new Error(`${namedContext}: missing or invalid type`);
     }
     if (property.type === 'separator') continue;
-    if (!Object.hasOwn(property, 'value')) throw new Error(`${namedContext}: missing value`);
-    entries.push([property.name, toWriteValue(property.type, property.value, namedContext)]);
+    // Odoo 19 omits `value` for a property that was never set.
+    const value = Object.hasOwn(property, 'value') ? property.value : omittedValue(property.type);
+    entries.push([property.name, toWriteValue(property.type, value, namedContext)]);
   }
   // fromEntries creates own data properties even for names such as __proto__.
   return Object.fromEntries(entries);

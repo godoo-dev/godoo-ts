@@ -3,19 +3,14 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type StartedOdooContainer, startOdoo } from '@godoo-dev/testcontainers';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { generateCompleteFile, Introspector } from '../src/index.js';
+import { connect } from './integration-client.js';
 
 describe('Odoo metadata and generated types', () => {
-  let odoo: StartedOdooContainer;
   let introspector: Introspector;
   beforeAll(async () => {
-    odoo = await startOdoo({ modules: ['base'], snapshot: false });
-    introspector = new Introspector(odoo.client);
-  });
-  afterAll(async () => {
-    await odoo?.cleanup();
+    introspector = new Introspector((await connect()).client);
   });
   it('reads real model/field metadata and refreshes cache', async () => {
     const metadata = await introspector.getModelMetadata('res.partner');

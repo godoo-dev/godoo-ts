@@ -164,6 +164,12 @@ describe('Properties relational read/merge/write integration', () => {
   let client: OdooClient;
   let moduleManager: ModuleManager;
   let installedProject = false;
+  // Odoo 18 returns false for empty, null and omitted values. Odoo 19 keeps '', [] and
+  // null as written, and returns an omitted property without a value.
+  let emptyText: '' | false;
+  let emptyList: [] | false;
+  let writtenNull: null | false;
+  let omitted: false | undefined;
   let projectId: number | undefined;
   let partnerIds: number[] = [];
   let taskIds: number[] = [];
@@ -177,6 +183,11 @@ describe('Properties relational read/merge/write integration', () => {
       password: process.env.ODOO_DB_PASSWORD || 'admin',
     });
     await client.authenticate();
+    const isOdoo19 = ((await client.getServerInfo())?.major ?? 0) >= 19;
+    emptyText = isOdoo19 ? '' : false;
+    emptyList = isOdoo19 ? [] : false;
+    writtenNull = isOdoo19 ? null : false;
+    omitted = isOdoo19 ? undefined : false;
     moduleManager = new ModuleManager(client);
     if (!(await moduleManager.isModuleInstalled('project'))) {
       await moduleManager.installModule('project');
@@ -229,7 +240,7 @@ describe('Properties relational read/merge/write integration', () => {
         project_id: projectId,
       });
       taskIds.push(task);
-      // Exercise empty inputs too; this Odoo task flow returns them as false.
+      // Exercise empty inputs too; Odoo 18 returns them as false in this task flow.
       await client.write('project.task', task, {
         task_properties: {
           owner: partnerIds[index],
@@ -298,12 +309,12 @@ describe('Properties relational read/merge/write integration', () => {
     expect(getPropertyValue(raw, 'zero')).toBe(0);
     expect(getPropertyValue(raw, 'float_zero')).toBe(0);
     expect(getPropertyValue(raw, 'active')).toBe(false);
-    expect(getPropertyValue(raw, 'text')).toBe(false);
+    expect(getPropertyValue(raw, 'text')).toBe(emptyText);
     expect(getPropertyValue(raw, 'marker')).toBe(marker);
     expect(getPropertyValue(raw, 'choice')).toBe(index === 0 ? 'low' : 'high');
     expect(getPropertyValue(raw, 'tags')).toEqual(index === 0 ? ['red'] : ['blue']);
-    expect(getPropertyValue(raw, 'empty_tags')).toBe(false);
-    expect(getPropertyValue(raw, 'unset_date')).toBe(false);
+    expect(getPropertyValue(raw, 'empty_tags')).toEqual(emptyList);
+    expect(getPropertyValue(raw, 'unset_date')).toBe(writtenNull);
     expect(raw.find((property) => property.name === 'section')?.type).toBe('separator');
   }
 
@@ -349,11 +360,11 @@ describe('Properties relational read/merge/write integration', () => {
     });
     const cleared = await readRaw(0);
     expect(getPropertyValue(cleared, 'owner')).toBe(false);
-    expect(getPropertyValue(cleared, 'watchers')).toBe(false);
-    expect(getPropertyValue(cleared, 'tags')).toBe(false);
+    expect(getPropertyValue(cleared, 'watchers')).toEqual(emptyList);
+    expect(getPropertyValue(cleared, 'tags')).toEqual(emptyList);
     expect(getPropertyValue(cleared, 'choice')).toBe(false);
     expect(getPropertyValue(cleared, 'text')).toBe(false);
-    expect(getPropertyValue(cleared, 'unset_date')).toBe(false);
+    expect(getPropertyValue(cleared, 'unset_date')).toBe(writtenNull);
     expect(getPropertyValue(cleared, 'zero')).toBe(0);
     expect(getPropertyValue(cleared, 'float_zero')).toBe(0);
     expect(getPropertyValue(cleared, 'marker')).toBe('before');
@@ -363,11 +374,11 @@ describe('Properties relational read/merge/write integration', () => {
     await client.write('project.task', taskId(1), { task_properties: { marker: 'direct' } });
     const replaced = await readRaw(1);
     expect(getPropertyValue(replaced, 'marker')).toBe('direct');
-    expect(getPropertyValue(replaced, 'owner')).toBe(false);
-    expect(getPropertyValue(replaced, 'watchers')).toBe(false);
-    expect(getPropertyValue(replaced, 'tags')).toBe(false);
-    expect(getPropertyValue(replaced, 'choice')).toBe(false);
-    expect(getPropertyValue(replaced, 'zero')).toBe(false);
-    expect(getPropertyValue(replaced, 'text')).toBe(false);
+    expect(getPropertyValue(replaced, 'owner')).toBe(omitted);
+    expect(getPropertyValue(replaced, 'watchers')).toBe(omitted);
+    expect(getPropertyValue(replaced, 'tags')).toBe(omitted);
+    expect(getPropertyValue(replaced, 'choice')).toBe(omitted);
+    expect(getPropertyValue(replaced, 'zero')).toBe(omitted);
+    expect(getPropertyValue(replaced, 'text')).toBe(omitted);
   });
 });

@@ -7,7 +7,14 @@
 
 import { randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { ModuleManager, OdooClient } from '@godoo-dev/client';
+import {
+  ModuleLifecycleError,
+  ModuleManager,
+  type ModulePrerequisiteInspection,
+  OdooClient,
+  OdooNetworkError,
+  OdooSafetyError,
+} from '@godoo-dev/client';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import Dockerode, { type HostConfig } from 'dockerode';
 import {
@@ -245,6 +252,160 @@ async function waitForOdooReady(
   throw new Error('Odoo session handler did not become ready within timeout');
 }
 
+const REFUSED_ACTION_KEYS = [
+  'error',
+  'errors',
+  'warning',
+  'refused',
+  'deferred',
+  'status',
+  'success',
+] as const;
+
+function isBatchCompletionResponse(response: unknown): boolean {
+  if (!response || typeof response !== 'object' || Array.isArray(response)) return false;
+  const action = response as Record<string, unknown>;
+  if (Object.keys(action).length === 0) return true;
+  if (REFUSED_ACTION_KEYS.some((key) => Object.hasOwn(action, key))) return false;
+  const model = action.res_model;
+  if (
+    typeof model === 'string' &&
+    (model.startsWith('base.module.') || model === 'ir.module.module')
+  ) {
+    return false;
+  }
+  if (action.type === 'ir.actions.client') return action.tag === 'reload';
+  if (action.type === 'ir.actions.act_url') {
+    return (action.url === '/web' || action.url === '/odoo') && action.target === 'self';
+  }
+  if (action.type !== 'ir.actions.act_window') return false;
+  const context = action.context;
+  return (
+    typeof action.id === 'number' &&
+    Number.isSafeInteger(action.id) &&
+    action.id > 0 &&
+    typeof model === 'string' &&
+    /^[a-z_][a-z0-9_.]*$/.test(model) &&
+    typeof action.view_mode === 'string' &&
+    action.view_mode.split(',').every((mode) => /^[a-z][a-z0-9_]*$/.test(mode)) &&
+    typeof action.target === 'string' &&
+    ['current', 'new', 'inline', 'fullscreen', 'main'].includes(action.target) &&
+    !!context &&
+    typeof context === 'object' &&
+    !Array.isArray(context) &&
+    (context as Record<string, unknown>).disable_log === true
+  );
+}
+
+function assertClosure(
+  inspection: ModulePrerequisiteInspection,
+  installed: boolean,
+  phase: ModuleLifecycleError['phase'],
+  invalidated: boolean,
+): void {
+  const valid =
+    inspection.closureComplete &&
+    inspection.diagnostics.length === 0 &&
+    inspection.cycleEdges.length === 0 &&
+    inspection.modules.every(
+      (module) =>
+        module.id !== null &&
+        (module.status === 'installed' || (!installed && module.status === 'uninstalled')),
+    );
+  if (!valid) {
+    throw new ModuleLifecycleError(
+      `Module ${phase} failed: dependency closure must be complete with ${installed ? 'installed' : 'installed or uninstalled'} states`,
+      phase,
+      inspection,
+      invalidated,
+    );
+  }
+}
+
+function assertIdentities(
+  before: ModulePrerequisiteInspection,
+  after: ModulePrerequisiteInspection,
+): void {
+  for (const previous of before.modules) {
+    const current = after.modules.find((module) => module.name === previous.name);
+    if (!current || current.id !== previous.id) {
+      throw new ModuleLifecycleError(
+        `Module '${previous.name}' changed identity during lifecycle operation`,
+        'postcondition',
+        after,
+        true,
+      );
+    }
+  }
+}
+
+export type BatchInstallOutcome = 'installed' | 'skipped' | 'fallback';
+
+/**
+ * Install all missing modules in one Odoo operation. Odoo rebuilds its registry after every
+ * operation, so one call costs less than one call per module. Verifies prerequisite closure,
+ * the batch response, post-install dependency closure and module identities like
+ * `ModuleManager.installModule()`. The per-module pass that follows verifies each module, and
+ * installs and reports whatever this call could not.
+ * @see atlas:base/modules-install-lifecycle
+ */
+export async function installTogether(
+  client: Pick<OdooClient, 'call' | 'searchRead'>,
+  moduleManager: Pick<ModuleManager, 'inspectPrerequisites'>,
+  modules: string[],
+  onNetworkError?: () => Promise<void>,
+): Promise<BatchInstallOutcome> {
+  if (new Set(modules).size < 2) return 'skipped';
+  const missing = await client.searchRead<{ id: number; name: string }>(
+    'ir.module.module',
+    [
+      ['name', 'in', modules],
+      ['state', '=', 'uninstalled'],
+    ],
+    { fields: ['id', 'name'] },
+  );
+  if (missing.length < 2) return 'skipped';
+  const installedNames = missing.map((m) => m.name);
+  const before = await moduleManager.inspectPrerequisites(installedNames);
+  assertClosure(before, false, 'prerequisite', false);
+  const targetIds = missing.map((m) => {
+    const current = before.modules.find((mod) => mod.name === m.name);
+    if (!current || current.id !== m.id || current.status !== 'uninstalled') {
+      throw new ModuleLifecycleError(
+        `Module '${m.name}' changed identity or state before batch install`,
+        'prerequisite',
+        before,
+        false,
+      );
+    }
+    return current.id;
+  });
+  const closureNames = before.modules.map((m) => m.name);
+  let response: unknown;
+  try {
+    response = await client.call('ir.module.module', 'button_immediate_install', [targetIds]);
+  } catch (error) {
+    if (error instanceof OdooSafetyError) throw error;
+    console.log(`⚠️ Installing modules one at a time after: ${String(error)}`);
+    if (error instanceof OdooNetworkError && onNetworkError) {
+      await onNetworkError();
+    }
+    return 'fallback';
+  }
+  const after = await moduleManager.inspectPrerequisites(closureNames);
+  assertClosure(after, true, 'postcondition', true);
+  assertIdentities(before, after);
+  if (!isBatchCompletionResponse(response)) {
+    throw new ModuleLifecycleError(
+      `Batch module install (${installedNames.join(', ')}) returned an unsupported, refused or deferred action; completion is unverified`,
+      'postcondition',
+      after,
+      true,
+    );
+  }
+  return 'installed';
+}
+
 function checkpointFilestoreArchives(
   checkpoint: StagedCheckpoint | undefined,
 ): { tar: ReturnType<typeof createReadStream>; target: string }[] {
@@ -469,7 +630,7 @@ export class OdooTestContainer {
 
       // ── Module installation ───────────────────────────────────────────
       if (!snapshotHit && this.options.modules.length > 0) {
-        await this.installModules(moduleManager, this.options.modules);
+        await this.installModules(client, moduleManager, this.options.modules, url);
       } else if (snapshotHit) {
         console.log('✅ All requested modules already present in snapshot');
       }
@@ -621,11 +782,20 @@ export class OdooTestContainer {
   /**
    * Install modules with dependency resolution.
    */
-  private async installModules(moduleManager: ModuleManager, modules: string[]): Promise<void> {
+  private async installModules(
+    client: OdooClient,
+    moduleManager: ModuleManager,
+    modules: string[],
+    url: string,
+  ): Promise<void> {
     console.log(`📦 Installing Odoo modules: ${modules.join(', ')}`);
+    const batch = await installTogether(client, moduleManager, modules, async () => {
+      await waitForOdooReady(url, this.options.database, this.options.adminPassword);
+      await client.authenticate();
+    });
 
     for (const module of modules) {
-      if (!(await moduleManager.isModuleInstalled(module))) {
+      if (batch === 'fallback' || !(await moduleManager.isModuleInstalled(module))) {
         console.log(`📦 Installing ${module}...`);
         await moduleManager.installModule(module);
         console.log(`✅ ${module} installed`);

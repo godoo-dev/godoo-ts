@@ -18,6 +18,31 @@ const log = debug('odoo-test-harness:users');
 /** Default password for all test users created by the harness. */
 const TEST_USER_PASSWORD = 'test_password_harness';
 
+type UserGroupField = 'group_ids' | 'groups_id';
+
+/**
+ * Detect whether `res.users` uses `group_ids` (Odoo 19+) or `groups_id` (Odoo 17–18).
+ * Falls back to `groups_id` when the client does not expose raw `call()`.
+ */
+async function resolveUserGroupField(client: ProvisionerClient): Promise<UserGroupField> {
+  if (!client.call) {
+    return 'groups_id';
+  }
+
+  const fields = await client.call<Record<string, unknown>>(
+    'res.users',
+    'fields_get',
+    [['group_ids', 'groups_id']],
+    { attributes: ['type'] },
+  );
+
+  if (fields && typeof fields === 'object' && 'group_ids' in fields) {
+    return 'group_ids';
+  }
+
+  return 'groups_id';
+}
+
 /**
  * Resolve an XML ID (e.g. 'project.group_project_manager') to a res.groups ID.
  *
@@ -67,6 +92,8 @@ export async function provisionUsers(
 
   log('Provisioning %d user(s)', users.length);
 
+  let groupField: UserGroupField | undefined;
+
   for (const config of users) {
     const values: Record<string, unknown> = {
       name: config.name,
@@ -82,8 +109,9 @@ export async function provisionUsers(
         log('  Resolved group %s → id=%d', xmlId, groupId);
         groupIds.push(groupId);
       }
+      groupField ??= await resolveUserGroupField(client);
       // Many2many: [[4, id], ...] links without replacing defaults
-      values.groups_id = groupIds.map((id) => [4, id]);
+      values[groupField] = groupIds.map((id) => [4, id]);
     }
 
     const id = await client.create('res.users', values);

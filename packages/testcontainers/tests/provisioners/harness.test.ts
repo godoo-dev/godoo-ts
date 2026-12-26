@@ -183,7 +183,61 @@ describe('provisionUsers', () => {
     );
   });
 
-  it('resolves group XML IDs and attaches them via many2many command', async () => {
+  it('resolves group XML IDs and attaches them via groups_id on Odoo 17–18', async () => {
+    const call = vi.fn(async () => ({ groups_id: { type: 'many2many' } }));
+    client = makeMockClient({ call: call as unknown as ProvisionerClient['call'] });
+    (client.searchRead as ReturnType<typeof vi.fn>).mockResolvedValueOnce([{ res_id: 55 }]);
+
+    await provisionUsers(client, [
+      { name: 'PM', login: 'pm@test.com', groups: ['project.group_project_manager'] },
+    ]);
+
+    expect(call).toHaveBeenCalledWith('res.users', 'fields_get', [['group_ids', 'groups_id']], {
+      attributes: ['type'],
+    });
+    const createCall = (client.create as ReturnType<typeof vi.fn>).mock.calls[0];
+    assert(createCall !== undefined);
+    expect(createCall[1].groups_id).toEqual([[4, 55]]);
+    expect(createCall[1]).not.toHaveProperty('group_ids');
+  });
+
+  it('resolves group XML IDs and attaches them via group_ids on Odoo 19+', async () => {
+    const call = vi.fn(async () => ({ group_ids: { type: 'many2many' } }));
+    client = makeMockClient({ call: call as unknown as ProvisionerClient['call'] });
+    (client.searchRead as ReturnType<typeof vi.fn>).mockResolvedValueOnce([{ res_id: 55 }]);
+
+    await provisionUsers(client, [
+      { name: 'PM', login: 'pm@test.com', groups: ['project.group_project_manager'] },
+    ]);
+
+    expect(call).toHaveBeenCalledWith('res.users', 'fields_get', [['group_ids', 'groups_id']], {
+      attributes: ['type'],
+    });
+    const createCall = (client.create as ReturnType<typeof vi.fn>).mock.calls[0];
+    assert(createCall !== undefined);
+    expect(createCall[1].group_ids).toEqual([[4, 55]]);
+    expect(createCall[1]).not.toHaveProperty('groups_id');
+  });
+
+  it('caches res.users group field detection across multiple users', async () => {
+    const call = vi.fn(async () => ({ group_ids: { type: 'many2many' } }));
+    client = makeMockClient({ call: call as unknown as ProvisionerClient['call'] });
+    (client.searchRead as ReturnType<typeof vi.fn>)
+      .mockResolvedValueOnce([{ res_id: 55 }])
+      .mockResolvedValueOnce([{ res_id: 66 }]);
+
+    await provisionUsers(client, [
+      { name: 'PM 1', login: 'pm1@test.com', groups: ['project.group_project_manager'] },
+      { name: 'PM 2', login: 'pm2@test.com', groups: ['project.group_project_user'] },
+    ]);
+
+    expect(call).toHaveBeenCalledTimes(1);
+    const calls = (client.create as ReturnType<typeof vi.fn>).mock.calls;
+    expect(calls[0]?.[1].group_ids).toEqual([[4, 55]]);
+    expect(calls[1]?.[1].group_ids).toEqual([[4, 66]]);
+  });
+
+  it('falls back to groups_id when client.call is not provided', async () => {
     (client.searchRead as ReturnType<typeof vi.fn>).mockResolvedValueOnce([{ res_id: 55 }]);
 
     await provisionUsers(client, [

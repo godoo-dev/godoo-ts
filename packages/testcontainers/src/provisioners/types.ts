@@ -113,6 +113,12 @@ export interface ProvisionedRefs {
  * The full OdooClient from @godoo-dev/client satisfies this interface.
  */
 export interface ProvisionerClient {
+  call?<T = unknown>(
+    model: string,
+    method: string,
+    args?: unknown[],
+    kwargs?: Record<string, unknown>,
+  ): Promise<T>;
   create(
     model: string,
     values: Record<string, unknown>,

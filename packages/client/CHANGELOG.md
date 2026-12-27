@@ -1,5 +1,19 @@
 # @godoo-dev/client
 
+## 0.12.0
+
+### Minor Changes
+
+- [`6180d77`](https://github.com/godoo-dev/godoo-ts/commit/6180d77286e5d34ea945d1907625403c1d29732a) Thanks [@marcfargas](https://github.com/marcfargas)! - Fix the payment date in `accounting.calculateDaysToPay()`. It took the latest date in the invoice's full reconciliation, which could belong to another invoice settled by the same payment or to the exchange-difference entry booked with it. It now uses the entries matched with the invoice itself. An invoice that is settled without a `full_reconcile_id` now gets a result instead of `null`, so `reconcileId` is typed `number | null`. An invoice with an open instalment now returns `null`. Vendor bills are counted from their invoice date instead of their accounting date.
+
+- [`6180d77`](https://github.com/godoo-dev/godoo-ts/commit/6180d77286e5d34ea945d1907625403c1d29732a) Thanks [@marcfargas](https://github.com/marcfargas)! - Support Odoo 19 properties that were never set. Odoo 19 returns them without a `value`, which made `propertiesToWriteFormat()`, `client.properties.updateSafely()`, `updateSafelyBatch()`, `getCurrentWriteFormat()` and property bindings throw. The write format now uses `[]` for tags and many2many and `false` for every other type. Bindings read them as `[]` for tags and many2many and `null` for every other type, including boolean. `value` is now optional in the property read types.
+
+  Property bindings now clear integer and float properties with `null` instead of `false` when patching. Odoo 19 ignored the `false` when the stored value was `0`, although the write was acknowledged.
+
+### Patch Changes
+
+- [`6180d77`](https://github.com/godoo-dev/godoo-ts/commit/6180d77286e5d34ea945d1907625403c1d29732a) Thanks [@marcfargas](https://github.com/marcfargas)! - Fix two CDC results on Odoo 18. Changes to `many2many` fields now carry the display names Odoo stores; they used to resolve to `null`. `cdc.check()` reads `is_mail_thread` from `ir.model`, so `isMailThread` is no longer `true` for models that only have a `message_ids` field, such as `res.users` and `fetchmail.server`.
+
 ## 0.11.2
 
 ### Patch Changes

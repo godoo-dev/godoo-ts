@@ -1,5 +1,12 @@
 # @godoo-dev/introspection
 
+## 0.4.3
+
+### Patch Changes
+
+- Updated dependencies [[`6180d77`](https://github.com/godoo-dev/godoo-ts/commit/6180d77286e5d34ea945d1907625403c1d29732a), [`6180d77`](https://github.com/godoo-dev/godoo-ts/commit/6180d77286e5d34ea945d1907625403c1d29732a), [`6180d77`](https://github.com/godoo-dev/godoo-ts/commit/6180d77286e5d34ea945d1907625403c1d29732a)]:
+  - @godoo-dev/client@0.12.0
+
 ## 0.4.2
 
 ### Patch Changes

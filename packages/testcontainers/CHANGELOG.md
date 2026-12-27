@@ -1,5 +1,15 @@
 # @godoo-dev/testcontainers
 
+## 1.1.4
+
+### Patch Changes
+
+- [`ca4ec57`](https://github.com/godoo-dev/godoo-ts/commit/ca4ec57ebea42c2c90e131943b3b4a4b36164262) Thanks [@marcfargas](https://github.com/marcfargas)! - `startOdoo()` installs all requested modules in one Odoo operation instead of one per module, so Odoo rebuilds its registry once. If that operation fails, it installs the modules one at a time as before.
+
+- [`d68ece4`](https://github.com/godoo-dev/godoo-ts/commit/d68ece475f39f1d3da3b4bb908f639b0e5e7161b) Thanks [@marcfargas](https://github.com/marcfargas)! - Detect `res.users` group membership field (`group_ids` on Odoo 19+, `groups_id` on Odoo 17–18) via `fields_get` in `provisionUsers()` instead of hardcoding `groups_id`.
+- Updated dependencies [[`6180d77`](https://github.com/godoo-dev/godoo-ts/commit/6180d77286e5d34ea945d1907625403c1d29732a), [`6180d77`](https://github.com/godoo-dev/godoo-ts/commit/6180d77286e5d34ea945d1907625403c1d29732a), [`6180d77`](https://github.com/godoo-dev/godoo-ts/commit/6180d77286e5d34ea945d1907625403c1d29732a)]:
+  - @godoo-dev/client@0.12.0
+
 ## 1.1.3
 
 ### Patch Changes

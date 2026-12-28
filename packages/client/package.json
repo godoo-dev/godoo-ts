@@ -1,6 +1,6 @@
 {
   "name": "@godoo-dev/client",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "Lightweight TypeScript client for Odoo RPC operations",
   "type": "module",
   "license": "LGPL-3.0",

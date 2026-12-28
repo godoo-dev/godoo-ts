@@ -1,5 +1,11 @@
 # @godoo-dev/client
 
+## 0.13.0
+
+### Minor Changes
+
+- [`ee73a8f`](https://github.com/godoo-dev/godoo-ts/commit/ee73a8fd0ba5d1f859f0bd6b3c861fbe781cfa6e) Thanks [@marcfargas](https://github.com/marcfargas)! - Use `classifyOdooRpcError` from the Node entry point to recognize RPC errors across isolated module loaders and duplicate client copies.
+
 ## 0.12.0
 
 ### Minor Changes

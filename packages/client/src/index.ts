@@ -1,3 +1,4 @@
+export * from './classify-rpc-error';
 // Core client, config, and factory
 export * from './client';
 export * from './documents';

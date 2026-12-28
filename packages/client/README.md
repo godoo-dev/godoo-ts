@@ -19,6 +19,18 @@ pnpm add @godoo-dev/client
 
 **Prerequisites**: Node.js ≥ 22.18.0, an authorized Odoo18 instance.
 
+## Classifying RPC errors
+
+When a loader such as `tsx` loads a second copy of the client, `instanceof` can
+miss errors from that copy. Import `classifyOdooRpcError` from the Node package
+root (`@godoo-dev/client`). The portable entry point omits this helper.
+
+Assign `classifyOdooRpcError(error)` to `result` in your catch block. For example, check
+`result?.kind === "OdooValidationError"` and
+`result.exceptionName === "odoo.exceptions.UserError"` to match a specific
+validation failure. Network, timeout, protocol and unrecognized errors return
+`undefined`.
+
 ## Portable client
 
 Embed the native SDK over a host-provided model RPC capability:

@@ -1,5 +1,12 @@
 # @godoo-dev/testcontainers
 
+## 1.1.6
+
+### Patch Changes
+
+- Updated dependencies [[`4e24a38`](https://github.com/godoo-dev/godoo-ts/commit/4e24a3886966ae37164e98a305f255643fd4cfb2)]:
+  - @godoo-dev/client@0.13.1
+
 ## 1.1.5
 
 ### Patch Changes

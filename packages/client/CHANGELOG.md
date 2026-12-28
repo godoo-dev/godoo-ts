@@ -1,5 +1,11 @@
 # @godoo-dev/client
 
+## 0.13.1
+
+### Patch Changes
+
+- [`4e24a38`](https://github.com/godoo-dev/godoo-ts/commit/4e24a3886966ae37164e98a305f255643fd4cfb2) Thanks [@marcfargas](https://github.com/marcfargas)! - Restore browser and Worker bundling for imports from `@godoo-dev/client` by removing the RPC error classifier's dependency on `node:util`.
+
 ## 0.13.0
 
 ### Minor Changes

@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  globSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -17,6 +25,15 @@ import {
   verifyCandidate,
   writeJson,
 } from './check-lib.mjs';
+
+test('built client modules have no Node built-in imports', () => {
+  const dist = join(root, 'packages/client/dist');
+  const modules = globSync('**/*.mjs', { cwd: dist });
+  assert(modules.includes('index.mjs'));
+  for (const file of modules) {
+    assert.doesNotMatch(readFileSync(join(dist, file), 'utf8'), /['"]node:/, file);
+  }
+});
 
 const allSuccess = {
   offline: { result: 'success' },

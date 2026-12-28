@@ -22,7 +22,7 @@ pnpm add @godoo-dev/client
 ## Classifying RPC errors
 
 When a loader such as `tsx` loads a second copy of the client, `instanceof` can
-miss errors from that copy. Import `classifyOdooRpcError` from the Node package
+miss errors from that copy. Import `classifyOdooRpcError` from the package
 root (`@godoo-dev/client`). The portable entry point omits this helper.
 
 Assign `classifyOdooRpcError(error)` to `result` in your catch block. For example, check

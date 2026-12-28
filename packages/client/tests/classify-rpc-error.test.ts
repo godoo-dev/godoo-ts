@@ -71,6 +71,9 @@ describe('unrecognized values', () => {
     new Error('ordinary'),
     Object.assign(new Error(), { name: 'OdooRpcError' }),
     Object.assign(Object.create(Lookalike.prototype), new Lookalike()),
+    Object.assign(Object.create(Lookalike.prototype), new Lookalike(), {
+      [Symbol.toStringTag]: 'Error',
+    }),
     Object.assign(new Lookalike(), { name: ['OdooRpcError'] }),
     Object.assign(new Lookalike(), { code: 200 }),
     Object.assign(new Lookalike(), { data: [] }),

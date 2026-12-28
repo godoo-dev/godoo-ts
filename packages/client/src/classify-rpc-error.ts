@@ -1,4 +1,3 @@
-import { types } from 'node:util';
 import {
   OdooAccessError,
   OdooAuthError,
@@ -51,6 +50,19 @@ function metadata(kind: OdooRpcErrorKind, code: unknown, data: unknown): Classif
   return result;
 }
 
+function isError(value: unknown): value is Error {
+  const { isError } = Error as ErrorConstructor & { isError?: (value: unknown) => boolean };
+  if (isError) return isError(value);
+
+  // Without a custom tag, toString checks the internal Error brand across realms.
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !(Symbol.toStringTag in value) &&
+    Object.prototype.toString.call(value) === '[object Error]'
+  );
+}
+
 function foreignError(error: Error): ClassifiedOdooRpcError | undefined {
   const { name } = error;
   if (typeof name !== 'string' || !Object.hasOwn(rpcTags, name)) return undefined;
@@ -81,8 +93,7 @@ export function classifyOdooRpcError(error: unknown): ClassifiedOdooRpcError | u
   try {
     if (error instanceof OdooNetworkError || error instanceof OdooProtocolError) return undefined;
     if (error instanceof OdooRpcError) return metadata(localKind(error), error.code, error.data);
-    if (!types.isNativeError(error) || Object.getPrototypeOf(error) === Error.prototype)
-      return undefined;
+    if (!isError(error) || Object.getPrototypeOf(error) === Error.prototype) return undefined;
     return foreignError(error);
   } catch {
     return undefined;

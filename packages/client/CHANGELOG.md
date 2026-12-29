@@ -1,5 +1,11 @@
 # @godoo-dev/client
 
+## 0.13.2
+
+### Patch Changes
+
+- [`9b77248`](https://github.com/godoo-dev/godoo-ts/commit/9b77248996d236551679bb41da2c06fbaeb4b3d3) Thanks [@marcfargas](https://github.com/marcfargas)! - Preserve `OdooNetworkError` and `OdooProtocolError` during sign-in so callers can distinguish connection and protocol failures from a rejected login.
+
 ## 0.13.1
 
 ### Patch Changes

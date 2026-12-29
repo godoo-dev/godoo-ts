@@ -11,6 +11,7 @@ import {
   OdooAuthError,
   OdooMissingError,
   OdooNetworkError,
+  OdooProtocolError,
   OdooRpcError,
   OdooValidationError,
 } from '../types/errors';
@@ -120,7 +121,11 @@ export class JsonRpcTransport {
         `auth failed ${username}@${this.db}: ${error instanceof Error ? error.message : String(error)}`,
       );
 
-      if (error instanceof OdooAuthError) {
+      if (
+        error instanceof OdooAuthError ||
+        error instanceof OdooNetworkError ||
+        error instanceof OdooProtocolError
+      ) {
         throw error;
       }
       throw new OdooAuthError(

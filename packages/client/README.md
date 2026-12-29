@@ -610,6 +610,12 @@ const client = new OdooClient({
 await client.authenticate();
 ```
 
+If Odoo refuses the login, `authenticate()` throws `OdooAuthError`.
+Connection failures and non-2xx HTTP responses throw `OdooNetworkError`.
+An invalid JSON-RPC envelope, such as a mismatched response ID, throws
+`OdooProtocolError`. Neither of the latter two errors establishes whether
+the credentials are valid.
+
 ## OAuth-Fronted Proxy
 
 For deployments where Odoo sits behind an OAuth-fronted proxy (e.g. [`odoo-api-proxy`](https://github.com/marcfargas/odoo-api-proxy)), use `OAuthProxyClient` instead of `OdooClient`. Same CRUD surface, bearer-token auth instead of `common.login`:

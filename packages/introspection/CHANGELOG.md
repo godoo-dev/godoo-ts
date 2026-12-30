@@ -1,5 +1,13 @@
 # @godoo-dev/introspection
 
+## 0.4.7
+
+### Patch Changes
+
+- [`6b35623`](https://github.com/godoo-dev/godoo-ts/commit/6b356235b29577d48bfc41e0b778933205db8c79) Thanks [@marcfargas](https://github.com/marcfargas)! - `odoo-introspect generate` omits server tracebacks from sign-in errors. `odoo-introspect audience-manifest` now exits with status 1 instead of 4 for server-reported sign-in errors other than refused credentials or denied access.
+- Updated dependencies [[`6b35623`](https://github.com/godoo-dev/godoo-ts/commit/6b356235b29577d48bfc41e0b778933205db8c79)]:
+  - @godoo-dev/client@0.13.3
+
 ## 0.4.6
 
 ### Patch Changes

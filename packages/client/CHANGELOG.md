@@ -1,5 +1,11 @@
 # @godoo-dev/client
 
+## 0.13.3
+
+### Patch Changes
+
+- [`6b35623`](https://github.com/godoo-dev/godoo-ts/commit/6b356235b29577d48bfc41e0b778933205db8c79) Thanks [@marcfargas](https://github.com/marcfargas)! - `authenticate()` now throws `OdooAuthError` only when Odoo refuses the login. Other errors that Odoo reports during sign-in, such as a database outage or a wrong database name, keep their own `OdooRpcError` class, `code` and `data`.
+
 ## 0.13.2
 
 ### Patch Changes

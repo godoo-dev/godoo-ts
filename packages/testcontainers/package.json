@@ -3,14 +3,19 @@
   "version": "1.1.8",
   "description": "Testcontainers module for Odoo development",
   "type": "module",
-  "license": "LGPL-3.0",
+  "license": "LGPL-3.0-only",
   "author": "Marc Fargas <marc@marcfargas.com>",
   "keywords": [
     "odoo",
+    "odoo-18",
+    "odoo-19",
+    "erp",
+    "sdk",
     "testcontainers",
     "testing",
     "integration-testing",
-    "docker"
+    "docker",
+    "ci"
   ],
   "main": "./dist/index.mjs",
   "types": "./dist/index.d.mts",
@@ -53,6 +58,9 @@
     "directory": "packages/testcontainers"
   },
   "homepage": "https://github.com/godoo-dev/godoo-ts/tree/main/packages/testcontainers",
+  "bugs": {
+    "url": "https://github.com/godoo-dev/godoo-ts/issues"
+  },
   "publishConfig": {
     "access": "public"
   }

@@ -3,13 +3,19 @@
   "version": "0.4.7",
   "description": "TypeScript introspection and code generation for Odoo models",
   "type": "module",
-  "license": "LGPL-3.0",
+  "license": "LGPL-3.0-only",
   "author": "Marc Fargas <marc@marcfargas.com>",
   "keywords": [
     "odoo",
+    "odoo-18",
+    "odoo-19",
+    "erp",
+    "sdk",
     "introspection",
     "code-generation",
+    "codegen",
     "typescript",
+    "types",
     "schema"
   ],
   "main": "./dist/index.mjs",
@@ -57,6 +63,9 @@
     "directory": "packages/introspection"
   },
   "homepage": "https://github.com/godoo-dev/godoo-ts/tree/main/packages/introspection",
+  "bugs": {
+    "url": "https://github.com/godoo-dev/godoo-ts/issues"
+  },
   "publishConfig": {
     "access": "public"
   }

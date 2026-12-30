@@ -3,12 +3,18 @@
   "version": "0.13.3",
   "description": "Lightweight TypeScript client for Odoo RPC operations",
   "type": "module",
-  "license": "LGPL-3.0",
+  "license": "LGPL-3.0-only",
   "author": "Marc Fargas <marc@marcfargas.com>",
   "keywords": [
     "odoo",
+    "odoo-18",
+    "odoo-19",
+    "erp",
     "rpc",
+    "jsonrpc",
+    "api",
     "client",
+    "sdk",
     "typescript"
   ],
   "main": "./dist/index.mjs",
@@ -55,6 +61,9 @@
     "directory": "packages/client"
   },
   "homepage": "https://github.com/godoo-dev/godoo-ts/tree/main/packages/client",
+  "bugs": {
+    "url": "https://github.com/godoo-dev/godoo-ts/issues"
+  },
   "publishConfig": {
     "access": "public"
   }

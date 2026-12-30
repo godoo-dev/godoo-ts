@@ -1,5 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { OdooAuthError, OdooClient, OdooNetworkError, OdooProtocolError } from '../src/index';
+import {
+  OdooAccessError,
+  OdooAuthError,
+  OdooClient,
+  OdooNetworkError,
+  OdooProtocolError,
+  OdooRpcError,
+} from '../src/index';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -54,4 +61,26 @@ it.each([
     fetch: async () => Response.json({ jsonrpc: '2.0', id: 1, ...reply }),
   });
   await expect(client.authenticate()).rejects.toBeInstanceOf(OdooAuthError);
+});
+
+it.each([
+  ['psycopg2.OperationalError', OdooRpcError],
+  ['odoo.exceptions.AccessError', OdooAccessError],
+])('preserves %s reported during sign-in', async (name, errorClass) => {
+  const data = { name, message: 'Server failure' };
+  const client = new OdooClient({
+    ...config,
+    fetch: async () =>
+      Response.json({
+        jsonrpc: '2.0',
+        id: 1,
+        error: { code: 200, message: 'Odoo Server Error', data },
+      }),
+  });
+  const error = await client.authenticate().catch((caught: unknown) => caught);
+  expect(error).toBeInstanceOf(errorClass);
+  expect(error).not.toBeInstanceOf(OdooAuthError);
+  expect(error).toMatchObject({ message: 'Server failure', code: '200', data });
+  expect(client.isAuthenticated()).toBe(false);
+  expect(client.getSession()).toBeNull();
 });

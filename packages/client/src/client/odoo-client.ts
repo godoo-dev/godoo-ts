@@ -43,6 +43,12 @@ export class OdooClient extends OdooClientCore {
    * Authenticate with Odoo
    *
    * Must be called before making any RPC calls
+   *
+   * @throws OdooAuthError only when Odoo refuses the login.
+   * @throws OdooNetworkError when the connection fails or HTTP is not 2xx.
+   * @throws OdooProtocolError when the JSON-RPC envelope is invalid.
+   * @throws OdooRpcError when Odoo reports any other error, with its `code` and
+   * `data`. A wrong database name and a database outage can both arrive this way.
    */
   async authenticate(): Promise<OdooSessionInfo> {
     const session = await this.transport.authenticate(this.config.username, this.config.password);

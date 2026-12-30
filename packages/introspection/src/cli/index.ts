@@ -24,7 +24,7 @@
  *     --modules sale,project
  */
 
-import { OdooClient } from '@godoo-dev/client';
+import { OdooClient, OdooRpcError } from '@godoo-dev/client';
 import * as path from 'path';
 import { CodeGenerator } from '../codegen/generator.js';
 import { audienceManifest } from './audience.js';
@@ -210,7 +210,13 @@ export async function runCli(args: string[]): Promise<void> {
       password: parsed.password!,
     });
 
-    await client.authenticate();
+    await client.authenticate().catch((error: unknown) => {
+      // The catch below prints the whole error, and `data` can hold a server traceback.
+      if (error instanceof OdooRpcError && error.data) {
+        throw new Error(`Failed to authenticate: ${error.message}`);
+      }
+      throw error;
+    });
     console.log('✅ Connected to Odoo');
 
     const generator = new CodeGenerator(client);

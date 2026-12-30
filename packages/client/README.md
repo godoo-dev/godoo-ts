@@ -613,8 +613,17 @@ await client.authenticate();
 If Odoo refuses the login, `authenticate()` throws `OdooAuthError`.
 Connection failures and non-2xx HTTP responses throw `OdooNetworkError`.
 An invalid JSON-RPC envelope, such as a mismatched response ID, throws
-`OdooProtocolError`. Neither of the latter two errors establishes whether
-the credentials are valid.
+`OdooProtocolError`. Any other error that Odoo reports during sign-in keeps its
+own class, `code` and `data`, usually as a plain `OdooRpcError`. Only
+`OdooAuthError` means that Odoo refused the credentials.
+
+All of these classes extend `OdooRpcError`, so test for the specific ones first.
+
+A wrong database name and an unreachable PostgreSQL server can look alike. When
+Odoo 18 or 19 reports either one as a JSON-RPC error, it is an `OdooRpcError`
+whose `data.name` is `psycopg2.OperationalError`, and only the PostgreSQL error
+text tells them apart. Ask users to check both the database name and the server.
+Some database failures arrive as HTTP 500 instead, which is an `OdooNetworkError`.
 
 ## OAuth-Fronted Proxy
 

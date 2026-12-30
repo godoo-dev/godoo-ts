@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { required } from '../../../scripts/test-assertions.js';
 import { OdooClient } from '../src/client/odoo-client.js';
 import { documentRead, documentSave, documentSearchRead } from '../src/documents.js';
-import { OdooAuthError } from '../src/types/errors.js';
+import { OdooAuthError, OdooRpcError } from '../src/types/errors.js';
 
 describe('OdooClient RPC Integration', () => {
   const odooUrl = process.env.ODOO_URL || 'http://localhost:8069';
@@ -42,6 +42,20 @@ describe('OdooClient RPC Integration', () => {
       });
 
       await expect(client.authenticate()).rejects.toThrow(OdooAuthError);
+    });
+
+    it('should not report a wrong database name as refused credentials', async () => {
+      const client = new OdooClient({
+        url: odooUrl,
+        database: 'godoo_no_such_database',
+        username: odooUser,
+        password: odooPassword,
+      });
+
+      const error = await client.authenticate().catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(OdooRpcError);
+      expect(error).not.toBeInstanceOf(OdooAuthError);
+      expect(error).toHaveProperty('data.name', 'psycopg2.OperationalError');
     });
 
     it('should prevent calls before authentication', async () => {

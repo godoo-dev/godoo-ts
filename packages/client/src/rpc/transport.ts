@@ -11,7 +11,6 @@ import {
   OdooAuthError,
   OdooMissingError,
   OdooNetworkError,
-  OdooProtocolError,
   OdooRpcError,
   OdooValidationError,
 } from '../types/errors';
@@ -86,6 +85,9 @@ export class JsonRpcTransport {
    * Calls the common.login RPC method via /jsonrpc endpoint
    * Stores session info (uid, db) for future requests
    *
+   * Throws `OdooAuthError` only when Odoo refuses the login. Every other
+   * failure keeps the class, code and data that `callRpc` gave it.
+   *
    * @see https://www.odoo.com/documentation/17.0/developer/howtos/web_services.html#json-rpc-library
    * @see atlas:base/session-authenticate-replies
    */
@@ -121,16 +123,7 @@ export class JsonRpcTransport {
         `auth failed ${username}@${this.db}: ${error instanceof Error ? error.message : String(error)}`,
       );
 
-      if (
-        error instanceof OdooAuthError ||
-        error instanceof OdooNetworkError ||
-        error instanceof OdooProtocolError
-      ) {
-        throw error;
-      }
-      throw new OdooAuthError(
-        `Failed to authenticate: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      throw error;
     }
   }
 
